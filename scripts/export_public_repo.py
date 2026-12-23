@@ -171,10 +171,8 @@ explains both. See BUILD.md for code signing.
 
 def adapt_release_workflow(text: str) -> str:
     """Publish on this repository with the workflow's own token (no PAT needed)."""
-    text = text.replace(
-        "      - name: Create or update the release\n        env:\n          GH_TOKEN: ${{ secrets.SITE_RELEASE_TOKEN }}\n          SITE_REPO: ${{ vars.SITE_REPO || 'mariogoooo4-ctrl/skypaw' }}",
-        "      - name: Create or update the release\n        env:\n          GH_TOKEN: ${{ github.token }}\n          SITE_REPO: ${{ github.repository }}",
-    )
+    text = text.replace("GH_TOKEN: ${{ secrets.SITE_RELEASE_TOKEN }}", "GH_TOKEN: ${{ github.token }}")
+    text = text.replace("SITE_REPO: ${{ vars.SITE_REPO || 'mariogoooo4-ctrl/skypaw' }}", "SITE_REPO: ${{ github.repository }}")
     text = text.replace(
         '          if [ -z "$GH_TOKEN" ]; then echo "::error::secret SITE_RELEASE_TOKEN is not set (see RELEASING.md)"; exit 1; fi\n', "")
     # The publish job writes the release: give only that job write access.
@@ -184,6 +182,9 @@ def adapt_release_workflow(text: str) -> str:
             f"    if: {cond}\n    runs-on: ubuntu-latest\n",
             f"    if: {cond}\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n",
         )
+    body = text.split("name: Release", 1)[1]
+    if "SITE_RELEASE_TOKEN" in body or "vars.SITE_REPO" in body:
+        raise SystemExit("release.yml: a publish step still uses the private repo's token or SITE_REPO")
     head = text.split("name: Release", 1)
     header = """# Skypaw release: builds the two downloads and attaches them to a Release of this repo.
 #
@@ -206,6 +207,8 @@ def main() -> None:
     if dest == ROOT or ROOT in dest.parents:
         raise SystemExit("destination must be outside this repository")
     if (dest / ".git").exists():
+        # Check the release workflow can be adapted before anything is removed.
+        adapt_release_workflow((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
         # Refresh: replace the files, keep the destination's own history.
         for p in dest.iterdir():
             if p.name not in (".git", "node_modules"):

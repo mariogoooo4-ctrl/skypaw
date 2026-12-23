@@ -214,8 +214,8 @@ jobs:
       - name: Create or update the release
         if: steps.pick.outputs.found == 'true'
         env:
-          GH_TOKEN: ${{ secrets.SITE_RELEASE_TOKEN }}
-          SITE_REPO: ${{ vars.SITE_REPO || 'mariogoooo4-ctrl/skypaw' }}
+          GH_TOKEN: ${{ github.token }}
+          SITE_REPO: ${{ github.repository }}
           TAG: ${{ needs.meta.outputs.tag }}
           VERSION: ${{ needs.meta.outputs.version }}
         working-directory: out
