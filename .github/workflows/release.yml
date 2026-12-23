@@ -106,10 +106,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Hosted Mac runners are often all busy ("job was not acquired"), so the same universal build is
+  # tried on two runner types at once (Apple silicon and Intel); publish-mac uses whichever finishes.
   macos:
-    name: macOS disk image (universal)
+    name: macOS disk image (universal, ${{ matrix.runner }})
     needs: meta
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -124,7 +130,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: 'src-tauri -> target'
-          key: universal-apple-darwin
+          key: universal-apple-darwin-${{ matrix.runner }}
       - run: npm ci
       # tsc and the unit tests run in the (cheaper) Windows job; `tauri build` type-checks the
       # frontend again (npm run build = tsc && vite build).
@@ -146,7 +152,7 @@ jobs:
           shasum -a 256 out/Skypaw-Mac.dmg
       - uses: actions/upload-artifact@v4
         with:
-          name: skypaw-macos
+          name: skypaw-macos-${{ matrix.runner }}
           path: out/Skypaw-Mac.dmg
           if-no-files-found: error
           retention-days: 14
@@ -183,7 +189,7 @@ jobs:
   publish-mac:
     name: Add the Mac disk image to the release
     needs: [meta, macos, publish]
-    if: always() && needs.meta.outputs.publish == 'true' && needs.macos.result == 'success'
+    if: always() && needs.meta.outputs.publish == 'true' && needs.publish.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -194,12 +200,22 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
-          path: out
-          merge-multiple: true
+          path: art
+      - name: Pick one Mac disk image
+        id: pick
+        run: |
+          mkdir -p out
+          dmg=$(ls art/skypaw-macos-macos-latest/Skypaw-Mac.dmg art/skypaw-macos-*/Skypaw-Mac.dmg 2>/dev/null | head -n1 || true)
+          if [ -z "$dmg" ]; then echo "::warning::no Mac runner finished this time; re-run the failed jobs to add the Mac disk image"; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "using $dmg"
+          cp "$dmg" out/Skypaw-Mac.dmg
+          if [ -f art/skypaw-windows/Skypaw-Setup.exe ]; then cp art/skypaw-windows/Skypaw-Setup.exe out/; fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
       - name: Create or update the release
+        if: steps.pick.outputs.found == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          SITE_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.SITE_RELEASE_TOKEN }}
+          SITE_REPO: ${{ vars.SITE_REPO || 'mariogoooo4-ctrl/skypaw' }}
           TAG: ${{ needs.meta.outputs.tag }}
           VERSION: ${{ needs.meta.outputs.version }}
         working-directory: out

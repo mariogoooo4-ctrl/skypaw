@@ -179,7 +179,7 @@ def adapt_release_workflow(text: str) -> str:
         '          if [ -z "$GH_TOKEN" ]; then echo "::error::secret SITE_RELEASE_TOKEN is not set (see RELEASING.md)"; exit 1; fi\n', "")
     # The publish job writes the release: give only that job write access.
     for cond in ("needs.meta.outputs.publish == 'true'",
-                 "always() && needs.meta.outputs.publish == 'true' && needs.macos.result == 'success'"):
+                 "always() && needs.meta.outputs.publish == 'true' && needs.publish.result != 'failure'"):
         text = text.replace(
             f"    if: {cond}\n    runs-on: ubuntu-latest\n",
             f"    if: {cond}\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n",
