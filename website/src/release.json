@@ -1,0 +1,20 @@
+{
+  "version": "1.0.0",
+  "windows": {
+    "file": "downloads/Skypaw-Setup.exe",
+    "sizeBytes": 98576816,
+    "sha256": "b38fec15b7bbb536dd36bfff8a0c777d6f157e35ebe47e3f42b7bb13570c397d",
+    "arch": "x64",
+    "minOs": "Windows 11",
+    "signed": false
+  },
+  "mac": {
+    "available": true,
+    "file": "downloads/Skypaw-Mac.dmg",
+    "arch": "universal",
+    "minOs": "macOS 11",
+    "signed": false,
+    "notarized": false,
+    "beta": true
+  }
+}

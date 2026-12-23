@@ -1,0 +1,998 @@
+{
+  "generatedBy": "website/tools/make_images.py",
+  "licence": "Wallpapers: owner-supplied for commercial use (src/data/wallpaperLicences.ts). Screenshots and icons: the project's own.",
+  "formats": [
+    "avif",
+    "webp"
+  ],
+  "hero": [
+    {
+      "id": "blue-hour-bells",
+      "season": "winter",
+      "effect": "snow",
+      "title": "Blue Hour Bells",
+      "width": 2816,
+      "height": 1584,
+      "aspect": 1.7778,
+      "color": "#5f729b",
+      "lqip": "data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAAAQBACdASoYAA4APtFWpEuoJKOhsAgBABoJQBOmUGYwCTKDwnhX6B0uAAD+7o/EPHS/p2cmkx5fuhzGOz2nJO518vqpXMGXiWruJdYVY8JMCem+LCQ6NbGK5U1uJYxeW87Iu39sQfRRTwQAAAA=",
+      "srcset": {
+        "webp": "img/wallpapers/blue-hour-bells-640.webp 640w, img/wallpapers/blue-hour-bells-1280.webp 1280w, img/wallpapers/blue-hour-bells-1920.webp 1920w, img/wallpapers/blue-hour-bells-2560.webp 2560w",
+        "avif": "img/wallpapers/blue-hour-bells-640.avif 640w, img/wallpapers/blue-hour-bells-1280.avif 1280w, img/wallpapers/blue-hour-bells-1920.avif 1920w, img/wallpapers/blue-hour-bells-2560.avif 2560w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/blue-hour-bells-640.webp",
+            "bytes": 27142,
+            "quality": 80
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/blue-hour-bells-1280.webp",
+            "bytes": 87386,
+            "quality": 80
+          },
+          {
+            "w": 1920,
+            "h": 1080,
+            "src": "img/wallpapers/blue-hour-bells-1920.webp",
+            "bytes": 184676,
+            "quality": 80
+          },
+          {
+            "w": 2560,
+            "h": 1440,
+            "src": "img/wallpapers/blue-hour-bells-2560.webp",
+            "bytes": 309752,
+            "quality": 80
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/blue-hour-bells-640.avif",
+            "bytes": 17377,
+            "quality": 52
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/blue-hour-bells-1280.avif",
+            "bytes": 59388,
+            "quality": 52
+          },
+          {
+            "w": 1920,
+            "h": 1080,
+            "src": "img/wallpapers/blue-hour-bells-1920.avif",
+            "bytes": 130099,
+            "quality": 52
+          },
+          {
+            "w": 2560,
+            "h": 1440,
+            "src": "img/wallpapers/blue-hour-bells-2560.avif",
+            "bytes": 223181,
+            "quality": 52
+          }
+        ]
+      }
+    },
+    {
+      "id": "blossom-blues",
+      "season": "spring",
+      "effect": "petals",
+      "title": "Blossom Blues",
+      "width": 2816,
+      "height": 1584,
+      "aspect": 1.7778,
+      "color": "#54260a",
+      "lqip": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAACQBACdASoYAA4APtFUo0uoJKMhsAgBABoJbACdMoRwIsAAoxVRCgvjo/lGdgAA/vSuO3jrIh22TyC6yo/6POHW65mxBKXFwjE/Q5bpnrxI3XQV/NMgtdYsmO8pzVxC+XBqK+8cKCTShQeNB51z9DVendRIsokFkej2EpvV/ayKbyEmtlhBgAAA",
+      "srcset": {
+        "webp": "img/wallpapers/blossom-blues-640.webp 640w, img/wallpapers/blossom-blues-1280.webp 1280w, img/wallpapers/blossom-blues-1920.webp 1920w, img/wallpapers/blossom-blues-2560.webp 2560w",
+        "avif": "img/wallpapers/blossom-blues-640.avif 640w, img/wallpapers/blossom-blues-1280.avif 1280w, img/wallpapers/blossom-blues-1920.avif 1920w, img/wallpapers/blossom-blues-2560.avif 2560w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/blossom-blues-640.webp",
+            "bytes": 19058,
+            "quality": 80
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/blossom-blues-1280.webp",
+            "bytes": 54524,
+            "quality": 80
+          },
+          {
+            "w": 1920,
+            "h": 1080,
+            "src": "img/wallpapers/blossom-blues-1920.webp",
+            "bytes": 147824,
+            "quality": 80
+          },
+          {
+            "w": 2560,
+            "h": 1440,
+            "src": "img/wallpapers/blossom-blues-2560.webp",
+            "bytes": 297502,
+            "quality": 80
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/blossom-blues-640.avif",
+            "bytes": 11328,
+            "quality": 52
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/blossom-blues-1280.avif",
+            "bytes": 35664,
+            "quality": 52
+          },
+          {
+            "w": 1920,
+            "h": 1080,
+            "src": "img/wallpapers/blossom-blues-1920.avif",
+            "bytes": 89778,
+            "quality": 52
+          },
+          {
+            "w": 2560,
+            "h": 1440,
+            "src": "img/wallpapers/blossom-blues-2560.avif",
+            "bytes": 194439,
+            "quality": 52
+          }
+        ]
+      }
+    },
+    {
+      "id": "august-fireflies",
+      "season": "summer",
+      "effect": "fireflies",
+      "title": "August Fireflies",
+      "width": 2816,
+      "height": 1584,
+      "aspect": 1.7778,
+      "color": "#263d5c",
+      "lqip": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAADQAwCdASoYAA4APtFWo0uoJKMhsAgBABoJQBOgBH2yLAW4nbOql4AA/uw+HJAXih7uD+00XHMXzCxyxlaKaF0tIg/v9NXkJWL7Cxk3SwKcjqOyQkXYvNwAAAA=",
+      "srcset": {
+        "webp": "img/wallpapers/august-fireflies-640.webp 640w, img/wallpapers/august-fireflies-1280.webp 1280w, img/wallpapers/august-fireflies-1920.webp 1920w, img/wallpapers/august-fireflies-2560.webp 2560w",
+        "avif": "img/wallpapers/august-fireflies-640.avif 640w, img/wallpapers/august-fireflies-1280.avif 1280w, img/wallpapers/august-fireflies-1920.avif 1920w, img/wallpapers/august-fireflies-2560.avif 2560w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/august-fireflies-640.webp",
+            "bytes": 20512,
+            "quality": 80
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/august-fireflies-1280.webp",
+            "bytes": 72756,
+            "quality": 80
+          },
+          {
+            "w": 1920,
+            "h": 1080,
+            "src": "img/wallpapers/august-fireflies-1920.webp",
+            "bytes": 145716,
+            "quality": 80
+          },
+          {
+            "w": 2560,
+            "h": 1440,
+            "src": "img/wallpapers/august-fireflies-2560.webp",
+            "bytes": 241666,
+            "quality": 80
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/august-fireflies-640.avif",
+            "bytes": 14313,
+            "quality": 52
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/august-fireflies-1280.avif",
+            "bytes": 54594,
+            "quality": 52
+          },
+          {
+            "w": 1920,
+            "h": 1080,
+            "src": "img/wallpapers/august-fireflies-1920.avif",
+            "bytes": 116048,
+            "quality": 52
+          },
+          {
+            "w": 2560,
+            "h": 1440,
+            "src": "img/wallpapers/august-fireflies-2560.avif",
+            "bytes": 199805,
+            "quality": 52
+          }
+        ]
+      }
+    },
+    {
+      "id": "autumn-interlude",
+      "season": "autumn",
+      "effect": "leaves",
+      "title": "Autumn Interlude",
+      "width": 2816,
+      "height": 1584,
+      "aspect": 1.7778,
+      "color": "#5c2b0e",
+      "lqip": "data:image/webp;base64,UklGRqIAAABXRUJQVlA4IJYAAACwBACdASoYAA4APtFUpEuoJKOhsAgBABoJbACdMoRwIswA3FKSFm2lV2acEQ8wAP7yqfsI5EuGp55ernEuJh3UjBKoyb9u92ghPcg+WUyoIKSlCvwK96qnWYh7gUBf7wD29I7czvU4Tdd8h3XVCtE1ilD+OHOWNsGN3HnjO5yKwCrjjV7NOSjKVpGWMZ4bN9DTvIXgAAA=",
+      "srcset": {
+        "webp": "img/wallpapers/autumn-interlude-640.webp 640w, img/wallpapers/autumn-interlude-1280.webp 1280w, img/wallpapers/autumn-interlude-1920.webp 1920w, img/wallpapers/autumn-interlude-2560.webp 2560w",
+        "avif": "img/wallpapers/autumn-interlude-640.avif 640w, img/wallpapers/autumn-interlude-1280.avif 1280w, img/wallpapers/autumn-interlude-1920.avif 1920w, img/wallpapers/autumn-interlude-2560.avif 2560w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/autumn-interlude-640.webp",
+            "bytes": 48688,
+            "quality": 80
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/autumn-interlude-1280.webp",
+            "bytes": 168954,
+            "quality": 80
+          },
+          {
+            "w": 1920,
+            "h": 1080,
+            "src": "img/wallpapers/autumn-interlude-1920.webp",
+            "bytes": 294054,
+            "quality": 76
+          },
+          {
+            "w": 2560,
+            "h": 1440,
+            "src": "img/wallpapers/autumn-interlude-2560.webp",
+            "bytes": 486596,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/autumn-interlude-640.avif",
+            "bytes": 23768,
+            "quality": 52
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/autumn-interlude-1280.avif",
+            "bytes": 84820,
+            "quality": 52
+          },
+          {
+            "w": 1920,
+            "h": 1080,
+            "src": "img/wallpapers/autumn-interlude-1920.avif",
+            "bytes": 187384,
+            "quality": 52
+          },
+          {
+            "w": 2560,
+            "h": 1440,
+            "src": "img/wallpapers/autumn-interlude-2560.avif",
+            "bytes": 331367,
+            "quality": 52
+          }
+        ]
+      }
+    }
+  ],
+  "gallery": [
+    {
+      "id": "snow-on-seventh",
+      "season": "winter",
+      "title": "Snow on Seventh",
+      "width": 2816,
+      "height": 1584,
+      "color": "#53280f",
+      "lqip": "data:image/webp;base64,UklGRpIAAABXRUJQVlA4IIYAAADwBACdASoYAA4APtFUo0uoJKMhsAgBABoJbACdMoLUDqVgL7onOtzRGtsR3jdOCgAA/sBd5UUGpb9uHZUcbRHjkV47Su3LJJ4tPx1kvPzx46cAD2OKR1TwHwvE58FDFFRtZ0EHRt5g3L7ggVXwSz1LFkvUV5f4pUu5ZCOK6qdvx++GGCSAAA==",
+      "srcset": {
+        "webp": "img/wallpapers/snow-on-seventh-640.webp 640w, img/wallpapers/snow-on-seventh-1280.webp 1280w",
+        "avif": "img/wallpapers/snow-on-seventh-640.avif 640w, img/wallpapers/snow-on-seventh-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/snow-on-seventh-640.webp",
+            "bytes": 21754,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/snow-on-seventh-1280.webp",
+            "bytes": 100842,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/snow-on-seventh-640.avif",
+            "bytes": 13733,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/snow-on-seventh-1280.avif",
+            "bytes": 64391,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "aurora-over-the-inlet",
+      "season": "winter",
+      "title": "Aurora Over the Inlet",
+      "width": 2816,
+      "height": 1584,
+      "color": "#557287",
+      "lqip": "data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAAAQBACdASoYAA4APtFUo0uoJKMhsAgBABoJQBYheABjJDXGksnIXcoQAAD+3Ih9xDQoxUwQj7bUIwiO7bx6q+SVSzyG4ajmDlsZr0+I+6lNuKvYYRI0hL/9R8AE8uLuY+pC8ZMHJ514IFf2p0C1dDfa/JX4oAlOko5tAAAA",
+      "srcset": {
+        "webp": "img/wallpapers/aurora-over-the-inlet-640.webp 640w, img/wallpapers/aurora-over-the-inlet-1280.webp 1280w",
+        "avif": "img/wallpapers/aurora-over-the-inlet-640.avif 640w, img/wallpapers/aurora-over-the-inlet-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/aurora-over-the-inlet-640.webp",
+            "bytes": 25396,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/aurora-over-the-inlet-1280.webp",
+            "bytes": 76382,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/aurora-over-the-inlet-640.avif",
+            "bytes": 15954,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/aurora-over-the-inlet-1280.avif",
+            "bytes": 54906,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "last-light-on-the-fjord",
+      "season": "winter",
+      "title": "Last Light on the Fjord",
+      "width": 2816,
+      "height": 1584,
+      "color": "#8391a8",
+      "lqip": "data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAACQBACdASoYAA4APtFUo0uoJKMhsAgBABoJZACdMoGv/gPJ/Q4nihOsF4Kz8yAA/rFkpc7RTu+gpg/rnjH7t8sVUVHIw1Bf7v+KvRT4JCAo05lOgQRDf6YbOeo8KH/8eQjZDehBpLYFCqZXHrHdrSEeTGgAAA==",
+      "srcset": {
+        "webp": "img/wallpapers/last-light-on-the-fjord-640.webp 640w, img/wallpapers/last-light-on-the-fjord-1280.webp 1280w",
+        "avif": "img/wallpapers/last-light-on-the-fjord-640.avif 640w, img/wallpapers/last-light-on-the-fjord-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/last-light-on-the-fjord-640.webp",
+            "bytes": 22868,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/last-light-on-the-fjord-1280.webp",
+            "bytes": 67112,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/last-light-on-the-fjord-640.avif",
+            "bytes": 14560,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/last-light-on-the-fjord-1280.avif",
+            "bytes": 46936,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "apricot-valley",
+      "season": "spring",
+      "title": "Apricot Valley",
+      "width": 2816,
+      "height": 1584,
+      "color": "#baceaa",
+      "lqip": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAQBACdASoYAA4APtFUo0uoJKMhsAgBABoJagCdMoMYAEmRfZRuisEKoAD+7Ul/EU8CbWtKHW9Bg7MAR4IOBRH5tZxwFdfUVPHcHrFQCRZ8PZWT/ZaAzmGAAAA=",
+      "srcset": {
+        "webp": "img/wallpapers/apricot-valley-640.webp 640w, img/wallpapers/apricot-valley-1280.webp 1280w",
+        "avif": "img/wallpapers/apricot-valley-640.avif 640w, img/wallpapers/apricot-valley-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/apricot-valley-640.webp",
+            "bytes": 28486,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/apricot-valley-1280.webp",
+            "bytes": 96264,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/apricot-valley-640.avif",
+            "bytes": 18780,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/apricot-valley-1280.avif",
+            "bytes": 65427,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "april-in-the-arcades",
+      "season": "spring",
+      "title": "April in the Arcades",
+      "width": 2816,
+      "height": 1584,
+      "color": "#4c240c",
+      "lqip": "data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAAAQBACdASoYAA4APtFUo0uoJKMhsAgBABoJbACdMoKAAAoUem/MZXh3pAD+8t0YkFChXvVgDWI043hneXsMHLOb9sElKovV42MQo5p3QCoQAdkzC0WvAqobRvUilPXmKxCEyD1DV0FpvAxgk3N9qp47Y3NutGwDLM5NEfkOIAA=",
+      "srcset": {
+        "webp": "img/wallpapers/april-in-the-arcades-640.webp 640w, img/wallpapers/april-in-the-arcades-1280.webp 1280w",
+        "avif": "img/wallpapers/april-in-the-arcades-640.avif 640w, img/wallpapers/april-in-the-arcades-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/april-in-the-arcades-640.webp",
+            "bytes": 33862,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/april-in-the-arcades-1280.webp",
+            "bytes": 110014,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/april-in-the-arcades-640.avif",
+            "bytes": 19328,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/april-in-the-arcades-1280.avif",
+            "bytes": 64791,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-river-wakes",
+      "season": "spring",
+      "title": "The River Wakes",
+      "width": 2816,
+      "height": 1584,
+      "color": "#452511",
+      "lqip": "data:image/webp;base64,UklGRpgAAABXRUJQVlA4IIwAAACwBACdASoYAA4APtFUo0uoJKMhsAgBABoJbACdHYAAuKYs9PZSEDN5xekeOAgAAP72k9jztxiJw2XvB9/vr6KHfKVhdJ6Ctbh3mA8ZgJaTtL9N4z6NzWLSxZjLNx4rPSpQgIjiw9oHos/RJ1nrx5nUsBqaaiUYGbMFjrXcRAFkWeabfnDxFR3FRXAAAA==",
+      "srcset": {
+        "webp": "img/wallpapers/the-river-wakes-640.webp 640w, img/wallpapers/the-river-wakes-1280.webp 1280w",
+        "avif": "img/wallpapers/the-river-wakes-640.avif 640w, img/wallpapers/the-river-wakes-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/the-river-wakes-640.webp",
+            "bytes": 18038,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/the-river-wakes-1280.webp",
+            "bytes": 62182,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/the-river-wakes-640.avif",
+            "bytes": 11972,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/the-river-wakes-1280.avif",
+            "bytes": 42296,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-lavender-train",
+      "season": "summer",
+      "title": "The Lavender Train",
+      "width": 2816,
+      "height": 1584,
+      "color": "#bcaea3",
+      "lqip": "data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAABwAwCdASoYAA4APtFapEwoJSOiMAgBABoJYgCdACHcVYsWXKAA/u31iLoj5Dio4I4zbZUq3gWfEcJ/4r/wYq2lmh8LWPLS3t5ca/PQFTeyp17TrAgTsfFmRzEgJpYUW7KHIAAA",
+      "srcset": {
+        "webp": "img/wallpapers/the-lavender-train-640.webp 640w, img/wallpapers/the-lavender-train-1280.webp 1280w",
+        "avif": "img/wallpapers/the-lavender-train-640.avif 640w, img/wallpapers/the-lavender-train-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/the-lavender-train-640.webp",
+            "bytes": 26288,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/the-lavender-train-1280.webp",
+            "bytes": 86672,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/the-lavender-train-640.avif",
+            "bytes": 17153,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/the-lavender-train-1280.avif",
+            "bytes": 58994,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "lemon-coast",
+      "season": "summer",
+      "title": "Lemon Coast",
+      "width": 2816,
+      "height": 1584,
+      "color": "#8fa590",
+      "lqip": "data:image/webp;base64,UklGRqAAAABXRUJQVlA4IJQAAABwBACdASoYAA4APtFWo0uoJKMhsAgBABoJbACdMoLUABAGBzkymKsyv3QZAAD+4if0rhi1qTWSJOaq2nShD4vgRxVggwa36vh9m2hwfioSr2AJngSHFTTcjdduCYHQymuoGS54OJsu9KMkUgf8voiV5UJJZkzMKFzlvmGJANT8PK9wddxQdCiWXD0JCX/TVph2qOAA",
+      "srcset": {
+        "webp": "img/wallpapers/lemon-coast-640.webp 640w, img/wallpapers/lemon-coast-1280.webp 1280w",
+        "avif": "img/wallpapers/lemon-coast-640.avif 640w, img/wallpapers/lemon-coast-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/lemon-coast-640.webp",
+            "bytes": 36140,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/lemon-coast-1280.webp",
+            "bytes": 102616,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/lemon-coast-640.avif",
+            "bytes": 21862,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/lemon-coast-1280.avif",
+            "bytes": 65916,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "sail-to-the-sun",
+      "season": "summer",
+      "title": "Sail to the Sun",
+      "width": 2816,
+      "height": 1584,
+      "color": "#997375",
+      "lqip": "data:image/webp;base64,UklGRnYAAABXRUJQVlA4IGoAAAAwBACdASoYAA4APtFWpEuoJKOhsAgBABoJaACdMoR3ACnRVtWMUuaOOpgA/lE5HQanUvKvWzmG7uvS+N41yj/Z0ah8b8vSzgYFtXVAyzgmvdAKlt4U9newInPiDQ6Mgg3LiPiJ+FYNI0AA",
+      "srcset": {
+        "webp": "img/wallpapers/sail-to-the-sun-640.webp 640w, img/wallpapers/sail-to-the-sun-1280.webp 1280w",
+        "avif": "img/wallpapers/sail-to-the-sun-640.avif 640w, img/wallpapers/sail-to-the-sun-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/sail-to-the-sun-640.webp",
+            "bytes": 12178,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/sail-to-the-sun-1280.webp",
+            "bytes": 37294,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/sail-to-the-sun-640.avif",
+            "bytes": 9597,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/sail-to-the-sun-1280.avif",
+            "bytes": 30136,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "october-viaduct",
+      "season": "autumn",
+      "title": "October Viaduct",
+      "width": 2816,
+      "height": 1584,
+      "color": "#beb195",
+      "lqip": "data:image/webp;base64,UklGRnQAAABXRUJQVlA4IGgAAADwAwCdASoYAA4APtFUo0uoJKMhsAgBABoJbACdACHW7lZgW++/kREAAP7yA2IS4zIFcg3i6sLOEp/XLnlzOQuTOkd4TmXDC3xnwdI5YpWzB17LagCmJ5Q31HZSvqIMNZdsYkVW/RMAAA==",
+      "srcset": {
+        "webp": "img/wallpapers/october-viaduct-640.webp 640w, img/wallpapers/october-viaduct-1280.webp 1280w",
+        "avif": "img/wallpapers/october-viaduct-640.avif 640w, img/wallpapers/october-viaduct-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/october-viaduct-640.webp",
+            "bytes": 25532,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/october-viaduct-1280.webp",
+            "bytes": 80236,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/october-viaduct-640.avif",
+            "bytes": 17488,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/october-viaduct-1280.avif",
+            "bytes": 56303,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "november-inlet",
+      "season": "autumn",
+      "title": "November Inlet",
+      "width": 2816,
+      "height": 1584,
+      "color": "#58707d",
+      "lqip": "data:image/webp;base64,UklGRoIAAABXRUJQVlA4IHYAAABQBACdASoYAA4APtFWpEuoJKOhsAgBABoJQBOmUABv9d1VsZYCvdXhrXFIAP2dWpEtJ4yjtplPfIhU6leF3wJvBRg0W6R99Vfete3rHUJoPzceZE/jtJ0YndZjSeXNax/W65NISreneWDFNVCNJmgjAlMagAAA",
+      "srcset": {
+        "webp": "img/wallpapers/november-inlet-640.webp 640w, img/wallpapers/november-inlet-1280.webp 1280w",
+        "avif": "img/wallpapers/november-inlet-640.avif 640w, img/wallpapers/november-inlet-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/november-inlet-640.webp",
+            "bytes": 23074,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/november-inlet-1280.webp",
+            "bytes": 79068,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/november-inlet-640.avif",
+            "bytes": 16678,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/november-inlet-1280.avif",
+            "bytes": 58417,
+            "quality": 50
+          }
+        ]
+      }
+    },
+    {
+      "id": "cider-hills",
+      "season": "autumn",
+      "title": "Cider Hills",
+      "width": 2816,
+      "height": 1584,
+      "color": "#c8a37a",
+      "lqip": "data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAAAQBACdASoYAA4APtFWo0uoJKMhsAgBABoJagCdMoADTssukpuMNuxWAAD+6nRCWaY2rabZGAseQg9lqOXFfsYsHwpxyRILuAiMgzrGK/iGxscAjYgxtl2Ipwppx/VkIH+B5XI8AAA=",
+      "srcset": {
+        "webp": "img/wallpapers/cider-hills-640.webp 640w, img/wallpapers/cider-hills-1280.webp 1280w",
+        "avif": "img/wallpapers/cider-hills-640.avif 640w, img/wallpapers/cider-hills-1280.avif 1280w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/cider-hills-640.webp",
+            "bytes": 24628,
+            "quality": 76
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/cider-hills-1280.webp",
+            "bytes": 72494,
+            "quality": 76
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 360,
+            "src": "img/wallpapers/cider-hills-640.avif",
+            "bytes": 17474,
+            "quality": 50
+          },
+          {
+            "w": 1280,
+            "h": 720,
+            "src": "img/wallpapers/cider-hills-1280.avif",
+            "bytes": 54566,
+            "quality": 50
+          }
+        ]
+      }
+    }
+  ],
+  "app": [
+    {
+      "id": "quick-seasons",
+      "source": "TASK_RC9_evidence/local-only/quick-seasons.png",
+      "width": 800,
+      "height": 440,
+      "srcset": {
+        "webp": "img/app/quick-seasons-640.webp 640w, img/app/quick-seasons-800.webp 800w",
+        "avif": "img/app/quick-seasons-640.avif 640w, img/app/quick-seasons-800.avif 800w"
+      },
+      "sizes": {
+        "webp": [
+          {
+            "w": 640,
+            "h": 352,
+            "src": "img/app/quick-seasons-640.webp",
+            "bytes": 21784,
+            "quality": 82
+          },
+          {
+            "w": 800,
+            "h": 440,
+            "src": "img/app/quick-seasons-800.webp",
+            "bytes": 28782,
+            "quality": 82
+          }
+        ],
+        "avif": [
+          {
+            "w": 640,
+            "h": 352,
+            "src": "img/app/quick-seasons-640.avif",
+            "bytes": 16136,
+            "quality": 58
+          },
+          {
+            "w": 800,
+            "h": 440,
+            "src": "img/app/quick-seasons-800.avif",
+            "bytes": 20933,
+            "quality": 58
+          }
+        ]
+      }
+    }
+  ],
+  "logo": {
+    "512": {
+      "src": "img/logo/skypaw-512.png",
+      "bytes": 244394
+    },
+    "256": {
+      "src": "img/logo/skypaw-256.png",
+      "bytes": 83577
+    },
+    "192": {
+      "src": "img/logo/skypaw-192.png",
+      "bytes": 50747
+    },
+    "180": {
+      "src": "img/logo/apple-touch-icon.png",
+      "bytes": 45450
+    },
+    "128": {
+      "src": "img/logo/skypaw-128.png",
+      "bytes": 25334
+    },
+    "64": {
+      "src": "img/logo/skypaw-64.png",
+      "bytes": 8097
+    },
+    "48": {
+      "src": "img/logo/skypaw-48.png",
+      "bytes": 5092
+    },
+    "32": {
+      "src": "img/logo/skypaw-32.png",
+      "bytes": 2637
+    },
+    "16": {
+      "src": "img/logo/skypaw-16.png",
+      "bytes": 852
+    },
+    "512webp": {
+      "src": "img/logo/skypaw-512.webp",
+      "bytes": 24094
+    },
+    "ico": {
+      "src": "favicon.ico",
+      "bytes": 17163
+    }
+  },
+  "og": {
+    "src": "img/og-image.jpg",
+    "w": 1200,
+    "h": 630,
+    "bytes": 126492
+  },
+  "totals": {
+    "hero": {
+      "avif": 1773353,
+      "webp": 2606806
+    },
+    "gallery": {
+      "avif": 857658,
+      "webp": 1269420
+    },
+    "app": {
+      "avif": 500058,
+      "webp": 624200
+    },
+    "all_bytes": 8273446,
+    "hero_webp_1920_max": 294054
+  }
+}

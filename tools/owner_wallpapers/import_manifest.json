@@ -1,0 +1,482 @@
+{
+ "supplied": "2026-12-22",
+ "supplier": "ATMOS owner (Wallpapers.zip, supplied in chat on 2026-12-22 as the commercial-use replacement set)",
+ "files": [
+  {
+   "id": "blossom-blues",
+   "supplied_file": "01 - Blossom Blues.jpg",
+   "stored_as": "src/assets/wallpapers/owner/blossom-blues.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1680704,
+   "sha256": "56fd1f6c2ffc33a804102b6d0712bba8a9c45d4a70a9a05a3c72b57dbd565dcd",
+   "provenance_markers": []
+  },
+  {
+   "id": "april-in-the-arcades",
+   "supplied_file": "02 - April in the Arcades.jpg",
+   "stored_as": "src/assets/wallpapers/owner/april-in-the-arcades.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 2196832,
+   "sha256": "e74151bdd45482691e1942f984b43cc336aea6620bb537983ae96d164641a4a7",
+   "provenance_markers": []
+  },
+  {
+   "id": "glasshouse-rag",
+   "supplied_file": "03 - Glasshouse Rag.jpg",
+   "stored_as": "src/assets/wallpapers/owner/glasshouse-rag.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1962595,
+   "sha256": "7452db13e882d7118a6c7137b7b78c36c9b50d99e10a07caaf8d1e18a626f327",
+   "provenance_markers": []
+  },
+  {
+   "id": "under-the-tracks",
+   "supplied_file": "04 - Under the Tracks.jpg",
+   "stored_as": "src/assets/wallpapers/owner/under-the-tracks.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 2105492,
+   "sha256": "729d99a85ffd824f7cf4d55157c7567677a142f39a08c369035aaf822d8d2c97",
+   "provenance_markers": []
+  },
+  {
+   "id": "the-river-wakes",
+   "supplied_file": "05 - The River Wakes.jpg",
+   "stored_as": "src/assets/wallpapers/owner/the-river-wakes.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1874186,
+   "sha256": "84dcf1776101f638cc47f91f02c4f1923f0fb39c5e2095d0c31bd3f04e624843",
+   "provenance_markers": []
+  },
+  {
+   "id": "apricot-valley",
+   "supplied_file": "06 - Apricot Valley.jpg",
+   "stored_as": "src/assets/wallpapers/owner/apricot-valley.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1885117,
+   "sha256": "fc8f63eda9847d9b129d038565057758c000f196629ad21ea53370e652549aa7",
+   "provenance_markers": []
+  },
+  {
+   "id": "the-lighthouse-path",
+   "supplied_file": "08 - The Lighthouse Path.jpg",
+   "stored_as": "src/assets/wallpapers/owner/the-lighthouse-path.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1685617,
+   "sha256": "bfa6f51c2d0c0be61df7db68e1e3dd6da80d1395d556e97303620a898305eb19",
+   "provenance_markers": []
+  },
+  {
+   "id": "promenade-at-eight",
+   "supplied_file": "11 - Promenade at Eight.jpg",
+   "stored_as": "src/assets/wallpapers/owner/promenade-at-eight.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1687366,
+   "sha256": "d82df7d679def5f466520dcc393d3e751e452f11caa7126d76f996d5f36e13d8",
+   "provenance_markers": []
+  },
+  {
+   "id": "pier-music",
+   "supplied_file": "12 - Pier Music.jpg",
+   "stored_as": "src/assets/wallpapers/owner/pier-music.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1653281,
+   "sha256": "c0ace2d4a0a8be34727330b469a3d2da377c206d2c619143dff9c00d025cf8cb",
+   "provenance_markers": []
+  },
+  {
+   "id": "the-heatwave",
+   "supplied_file": "13 - The Heatwave.jpg",
+   "stored_as": "src/assets/wallpapers/owner/the-heatwave.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1604136,
+   "sha256": "ba366a9d28eaa190267e11c2befa337fb0914bfa9df093bcae255b48831bc858",
+   "provenance_markers": []
+  },
+  {
+   "id": "brass-bandstand",
+   "supplied_file": "14 - Brass Bandstand.jpg",
+   "stored_as": "src/assets/wallpapers/owner/brass-bandstand.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 2052032,
+   "sha256": "daa9e6fe6b45596b9664090e3c83409a75e1aecdd075fb19820d2fb4916fa9aa",
+   "provenance_markers": []
+  },
+  {
+   "id": "drift",
+   "supplied_file": "15 - Drift.jpg",
+   "stored_as": "src/assets/wallpapers/owner/drift.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1869263,
+   "sha256": "7b8d0af5b8e71c5d739a3fe43e7190cd21a2c762dd07dbe1b228307ada504622",
+   "provenance_markers": []
+  },
+  {
+   "id": "harbour-swing",
+   "supplied_file": "15 - Harbour Swing.jpg",
+   "stored_as": "src/assets/wallpapers/owner/harbour-swing.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1569830,
+   "sha256": "8a66c7771248f2520f1423821df1e30f25e3c734812d1458d93f6602d8287fb6",
+   "provenance_markers": []
+  },
+  {
+   "id": "lemon-coast",
+   "supplied_file": "16 - Lemon Coast.jpg",
+   "stored_as": "src/assets/wallpapers/owner/lemon-coast.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1792826,
+   "sha256": "8a1d090f06a9312ea0938759ddf55eea3a8cc196050206cdaba609e8235ef6ad",
+   "provenance_markers": []
+  },
+  {
+   "id": "the-lavender-train",
+   "supplied_file": "17 - The Lavender Train.jpg",
+   "stored_as": "src/assets/wallpapers/owner/the-lavender-train.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1704228,
+   "sha256": "7580cce43cbc63f9c1302eb02ca0dc598bebbf72744ea49b1e9e6a402d44a9e6",
+   "provenance_markers": []
+  },
+  {
+   "id": "sail-to-the-sun",
+   "supplied_file": "18 - Sail to the Sun.jpg",
+   "stored_as": "src/assets/wallpapers/owner/sail-to-the-sun.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1371489,
+   "sha256": "e665705b1f92f8707ce7e620b242bd148c1ffc3397d9a04ae81d4f8c777d351a",
+   "provenance_markers": []
+  },
+  {
+   "id": "in-the-sunflowers",
+   "supplied_file": "19 - In the Sunflowers.jpg",
+   "stored_as": "src/assets/wallpapers/owner/in-the-sunflowers.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 2057052,
+   "sha256": "a798878041b0b695f7bc2f022d072f8e238b0f9861c9c435ae95842635d1bcbb",
+   "provenance_markers": []
+  },
+  {
+   "id": "august-fireflies",
+   "supplied_file": "20 - August Fireflies.jpg",
+   "stored_as": "src/assets/wallpapers/owner/august-fireflies.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1477996,
+   "sha256": "9905925621b3f0cb569133b2ff59a038865c648325eef14648f14e2def11b518",
+   "provenance_markers": []
+  },
+  {
+   "id": "copper-steps",
+   "supplied_file": "21 - Copper Steps.jpg",
+   "stored_as": "src/assets/wallpapers/owner/copper-steps.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1846004,
+   "sha256": "31b6588070642e2f7b6add58a38674e19cf2b49b2e9d537111a0861bd8cbb02b",
+   "provenance_markers": []
+  },
+  {
+   "id": "autumn-interlude",
+   "supplied_file": "22 - Autumn Interlude.jpg",
+   "stored_as": "src/assets/wallpapers/owner/autumn-interlude.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 2437499,
+   "sha256": "e81aee0cc2baf65ebe9bdc422ca337121a520b80d7f5fe303871fbb3adaa0826",
+   "provenance_markers": []
+  },
+  {
+   "id": "steam-at-six",
+   "supplied_file": "23 - Steam at Six.jpg",
+   "stored_as": "src/assets/wallpapers/owner/steam-at-six.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1523772,
+   "sha256": "6118b3174887a39658f107a572838fe76e7b0b171c32dd63683b85afd894a1ea",
+   "provenance_markers": []
+  },
+  {
+   "id": "chestnut-corner",
+   "supplied_file": "24 - Chestnut Corner.jpg",
+   "stored_as": "src/assets/wallpapers/owner/chestnut-corner.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1785970,
+   "sha256": "49ab9758d0cc20cc2eabd106501625978cc14eb9b36c90d25b67155608f43b26",
+   "provenance_markers": []
+  },
+  {
+   "id": "the-last-balcony",
+   "supplied_file": "25 - The Last Balcony.jpg",
+   "stored_as": "src/assets/wallpapers/owner/the-last-balcony.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1478047,
+   "sha256": "5a4ae63819ddbc4573011913627d475df8879f287f03514df50735c42aeaccca",
+   "provenance_markers": []
+  },
+  {
+   "id": "october-viaduct",
+   "supplied_file": "26 - October Viaduct.jpg",
+   "stored_as": "src/assets/wallpapers/owner/october-viaduct.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1714875,
+   "sha256": "32227a3921285e54a83666bdc57f34e04633f030a491265f349b0a03e208e3ac",
+   "provenance_markers": []
+  },
+  {
+   "id": "cider-hills",
+   "supplied_file": "27 - Cider Hills.jpg",
+   "stored_as": "src/assets/wallpapers/owner/cider-hills.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1436812,
+   "sha256": "a74cd581cf9ac1fd95cf2457b0d2f608abc468c08188f8f2a5005dc2c9f076b4",
+   "provenance_markers": []
+  },
+  {
+   "id": "november-inlet",
+   "supplied_file": "28 - November Inlet.jpg",
+   "stored_as": "src/assets/wallpapers/owner/november-inlet.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1791745,
+   "sha256": "b9a310d9e89942ee45aa482719fc2bf38a3b3a7bb5cb649da2b03fdb6da79c6f",
+   "provenance_markers": []
+  },
+  {
+   "id": "snow-on-seventh",
+   "supplied_file": "31 - Snow on Seventh.jpg",
+   "stored_as": "src/assets/wallpapers/owner/snow-on-seventh.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 2183658,
+   "sha256": "8898babb57ab211fa057674888cd6472b566c99aa001950fc2ff7ab4060d3ae6",
+   "provenance_markers": []
+  },
+  {
+   "id": "moonlight-express",
+   "supplied_file": "32 - Moonlight Express.jpg",
+   "stored_as": "src/assets/wallpapers/owner/moonlight-express.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1956040,
+   "sha256": "67a33dfa67943f68aa09e095868f9178ff46c4ca0719414f20399e59e15ba593",
+   "provenance_markers": []
+  },
+  {
+   "id": "midnight-at-the-ritz",
+   "supplied_file": "33 - Midnight at the Ritz.jpg",
+   "stored_as": "src/assets/wallpapers/owner/midnight-at-the-ritz.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1416092,
+   "sha256": "fa791299bcb7ae7286e640b06c6f42135c016aba7bfc86e94af7c5d52dce2229",
+   "provenance_markers": []
+  },
+  {
+   "id": "winter-overture",
+   "supplied_file": "34 - Winter Overture.jpg",
+   "stored_as": "src/assets/wallpapers/owner/winter-overture.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1646001,
+   "sha256": "112ee6ea2cd41fd341752b69aa0e2d771c9816e8afeadeb14673eb3270da6434",
+   "provenance_markers": []
+  },
+  {
+   "id": "after-the-encore",
+   "supplied_file": "35 - After the Encore.jpg",
+   "stored_as": "src/assets/wallpapers/owner/after-the-encore.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1730809,
+   "sha256": "e253340e59a1410ced454bfe03f35036d4e23b9e7d66e2602cb31b37f6a1717c",
+   "provenance_markers": []
+  },
+  {
+   "id": "road-to-the-pass",
+   "supplied_file": "36 - Road to the Pass.jpg",
+   "stored_as": "src/assets/wallpapers/owner/road-to-the-pass.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 2045327,
+   "sha256": "b51122ab5b618bedd0ed85f5d791284f555c82ec3582a4e32a64d0b91b503ba8",
+   "provenance_markers": []
+  },
+  {
+   "id": "blue-hour-bells",
+   "supplied_file": "37 - Blue Hour Bells.jpg",
+   "stored_as": "src/assets/wallpapers/owner/blue-hour-bells.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1674881,
+   "sha256": "4d57c9c0abf219eaf2eeb7b39387b847b0267b7c39982614c22c65ff2bc6d93f",
+   "provenance_markers": []
+  },
+  {
+   "id": "the-red-line",
+   "supplied_file": "38 - The Red Line.jpg",
+   "stored_as": "src/assets/wallpapers/owner/the-red-line.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1561631,
+   "sha256": "24e4cf3b84c02c4746f9a48aceee242cf5bb496da56f982d5e8ec4ee093b4adc",
+   "provenance_markers": []
+  },
+  {
+   "id": "last-light-on-the-fjord",
+   "supplied_file": "39 - Last Light on the Fjord.jpg",
+   "stored_as": "src/assets/wallpapers/owner/last-light-on-the-fjord.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1691269,
+   "sha256": "3ca32a078733d1e69689bfac32d9f330f9fdd4b7f332a20e6bd4b9a5a9e9919e",
+   "provenance_markers": []
+  },
+  {
+   "id": "aurora-over-the-inlet",
+   "supplied_file": "40 - Aurora Over the Inlet.jpg",
+   "stored_as": "src/assets/wallpapers/owner/aurora-over-the-inlet.jpg",
+   "format": "JPEG",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1736070,
+   "sha256": "e768068c7f54f95973e6520e6f39c4cce32d7ce0132b9693bc9a71ca3ffe7436",
+   "provenance_markers": []
+  },
+  {
+   "id": "seagull-shore",
+   "supplied_file": "magnific_a-cheeky-seagull-swoops-low_1lfclKfr4r.jpg",
+   "stored_as": "src/assets/wallpapers/owner/seagull-shore.webp",
+   "format": "WEBP",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 519788,
+   "sha256": "2fd7723e62e8df1806a12dde01edbc2435c3ce81d5b2198a39e3f15d957a44e1",
+   "provenance_markers": [
+    "C2PA",
+    "Magnific",
+    "c2pa",
+    "trainedAlgorithmicMedia"
+   ]
+  },
+  {
+   "id": "red-canoe-river",
+   "supplied_file": "magnific_a-single-minuscule-red-canoe_0eirqd2TfW.jpg",
+   "stored_as": "src/assets/wallpapers/owner/red-canoe-river.webp",
+   "format": "WEBP",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1599578,
+   "sha256": "05d4a118e61ef961eb2d77aded3cf4cd3e811b5b412b055fbf2f1ced1af4152a",
+   "provenance_markers": [
+    "C2PA",
+    "Magnific",
+    "c2pa",
+    "trainedAlgorithmicMedia"
+   ]
+  },
+  {
+   "id": "golden-maze",
+   "supplied_file": "magnific_no-central-hero_O6rIeMVynm.jpg",
+   "stored_as": "src/assets/wallpapers/owner/golden-maze.webp",
+   "format": "WEBP",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 1519672,
+   "sha256": "01b6424c9e3fee541a82b784903d4341b76fe56c4b0bf87bbc147cba1f2186b7",
+   "provenance_markers": [
+    "C2PA",
+    "Magnific",
+    "c2pa",
+    "trainedAlgorithmicMedia"
+   ]
+  },
+  {
+   "id": "alpine-cable-cars",
+   "supplied_file": "magnific_panoramic-169-illustrated-wallpaper_9Zsv8r8NYZ.jpg",
+   "stored_as": "src/assets/wallpapers/owner/alpine-cable-cars.webp",
+   "format": "WEBP",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 732264,
+   "sha256": "35fae4afe9a0cb79c405e5d146bf63f4ec319d5c43a50de0ef6d057515af3f29",
+   "provenance_markers": [
+    "C2PA",
+    "Magnific",
+    "c2pa",
+    "trainedAlgorithmicMedia"
+   ]
+  },
+  {
+   "id": "cliffside-falls",
+   "supplied_file": "magnific_panoramic-169-illustrated-wallpaper_xSET2aEjfW.jpg",
+   "stored_as": "src/assets/wallpapers/owner/cliffside-falls.webp",
+   "format": "WEBP",
+   "width": 2816,
+   "height": 1584,
+   "bytes": 747196,
+   "sha256": "fc370dfc286625f440701c27df0e104b8f538e3f4abdc4bd1acfff54123739a8",
+   "provenance_markers": [
+    "C2PA",
+    "Magnific",
+    "c2pa",
+    "trainedAlgorithmicMedia"
+   ]
+  }
+ ]
+}

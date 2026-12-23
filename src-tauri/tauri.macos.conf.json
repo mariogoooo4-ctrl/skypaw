@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "shortDescription": "Ambient live wallpapers and weather effects for macOS",
+    "longDescription": "Skypaw turns the Mac desktop into a calm, living scene: curated wallpapers with seasonal collections and gentle snow, rain and ambient effects that play on the desktop behind your icons or over your windows. It runs quietly from the menu bar and rests its effects while a full-screen or zoomed window covers the desktop.",
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": true,
+      "dmg": {
+        "windowSize": { "width": 660, "height": 400 },
+        "appPosition": { "x": 180, "y": 190 },
+        "applicationFolderPosition": { "x": 480, "y": 190 }
+      }
+    }
+  }
+}

@@ -1,0 +1,83 @@
+[package]
+name = "atmos"
+version = "1.0.0"
+description = "ATMOS - ambient live wallpapers and weather effects for Windows"
+authors = ["ATMOS"]
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "atmos_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-opener = "2"
+# One running copy per session; a second launch focuses the first (MIT OR Apache-2.0).
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time"] }
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_UI_Accessibility",
+    "Win32_System_Threading",
+    "Win32_System_Registry",
+    "Win32_Networking_WinHttp",
+    # Lock / display-off / battery state for the effect windows (power_state.rs)
+    "Win32_System_Power",
+    "Win32_System_StationsAndDesktops",
+    # Primary mouse button for snow cursor play (cursor_play.rs)
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+# WebView2 memory-usage target for the hidden main window (TASK 042). Both are
+# already compiled in via Tauri/wry; pinned to the exact versions in Cargo.lock
+# so the COM types match the controller Tauri hands out.
+webview2-com = "=0.39.1"
+windows-core = "=0.62.2"
+
+# macOS port (design/MACOS_PORT.md). The objc2 family (MIT) and dispatch2 (Zlib OR Apache-2.0
+# OR MIT) are already compiled in through Tauri / tao / wry; the versions follow Cargo.lock
+# (objc2 0.6.5, the 0.3.2 framework crates, block2 0.6.2, dispatch2 0.3.1). Only the classes
+# Skypaw calls are enabled.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "block2", "NSArray", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry",
+    "NSObject", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSURLSession", "NSValue",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "libc", "NSEvent", "NSGraphics", "NSResponder", "NSRunningApplication", "NSScreen",
+    "NSWindow", "NSWorkspace",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std", "CFArray", "CFCGTypes", "CFDictionary", "CFNumber", "CFString",
+] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+    "std", "libc", "CGDirectDisplay", "CGDisplayConfiguration", "CGGeometry", "CGSession",
+    "CGWindow", "CGWindowLevel",
+] }
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

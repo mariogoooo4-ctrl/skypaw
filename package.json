@@ -1,0 +1,36 @@
+{
+  "name": "atmos",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ATMOS - ambient live wallpapers and weather effects for Windows",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "test": "node --test --test-reporter=spec src/snow/*.test.ts src/data/*.test.ts src/rain/*.test.ts src/engine/*.test.ts src/scene/*.test.ts src/ambient/*.test.ts",
+    "web:dev": "vite --config website/vite.config.ts",
+    "web:build": "vite build --config website/vite.config.ts",
+    "web:preview": "vite preview --config website/vite.config.ts",
+    "web:stage": "python website/tools/stage_download.py",
+    "web:images": "python website/tools/make_images.py",
+    "web:typecheck": "tsc -p website/tsconfig.json",
+    "web:test": "node --test --test-reporter=spec website/src/*.test.ts website/src/effects/*.test.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier2d-compat": "0.21.0",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-opener": "^2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^6.0.2",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.16"
+  }
+}

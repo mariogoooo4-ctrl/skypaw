@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-season="winter">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Skypaw</title>
+  <meta name="description" content="What the Skypaw website and app collect: no cookies, no tracking, no account.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0B0D13">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/logo/skypaw-32.png">
+  <link rel="stylesheet" href="./src/site.css">
+</head>
+<body class="page">
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar is-scrolled">
+  <div class="topbar-in">
+    <a class="brand" href="./"><img src="img/logo/skypaw-64.png" width="32" height="32" alt="Skypaw home"><span>Skypaw</span></a>
+    <a class="btn btn-soft btn-sm page-back" href="./">Back to Skypaw</a>
+  </div>
+</header>
+<main id="content" class="page-main wrap">
+  <article class="prose">
+    <h1>Privacy</h1>
+    <p class="sub">Short version: this website sets no cookies and runs no tracking. The Skypaw app has no account, no ads and no analytics.</p>
+
+    <h2>This website</h2>
+    <ul>
+      <li><b>No cookies, no trackers, no analytics.</b> The page loads no outside fonts, scripts or images. Everything comes from this site.</li>
+      <li><b>One thing is stored in your browser:</b> if you press Pause effects or Play effects, that choice is kept in <code>sessionStorage</code> until you close the tab. Nothing is put in <code>localStorage</code>.</li>
+      <li><b>The host's server logs.</b> Like any website, the server that hosts these pages can record standard request data (your IP address, the time, the page asked for and your browser's user-agent) to run and protect the service. If the site is on GitHub Pages, GitHub handles those logs under its own privacy statement; we don't receive or combine them.</li>
+      <li><b>The downloads are served by %SKYPAW_DOWNLOAD_HOST%.</b> When you click Download for Windows or Download for Mac, your browser fetches <code>%SKYPAW_ASSET%</code> or <code>%SKYPAW_MAC_ASSET%</code> from there, and that host can log the request the same way. When the files are on GitHub Releases, GitHub's privacy statement applies.</li>
+      <li><b>Email links</b> (Contact, "tell us", "Email it to me") open your own email app. Nothing is sent until you send it, and the site stores nothing.</li>
+    </ul>
+
+    <h2>The Skypaw app</h2>
+    <ul>
+      <li>No account and no sign-in. No ads. No analytics code. This is the same on Windows and on a Mac.</li>
+      <li>Weather is optional. If you add it, the city name you type goes to OpenStreetMap Nominatim to find the place, and its map position goes to MET Norway to get the forecast. Nothing else is sent.</li>
+      <li>Your settings stay on your computer. Uninstall any time: on Windows from Settings › Apps, on a Mac by dragging Skypaw from Applications to the Bin.</li>
+    </ul>
+
+    <h2 id="credits">Wallpaper and data credits</h2>
+    <ul>
+      <li>The wallpapers shown here are part of Skypaw's own wallpaper set, supplied for the app by its owner. They are not stock or third-party images.</li>
+      <li>Weather data: MET Norway. Places: © OpenStreetMap contributors.</li>
+      <li>The Skypaw cat and logo are Skypaw's own artwork.</li>
+    </ul>
+
+    <h2>Contact</h2>
+    <p>Questions about privacy: <a href="mailto:%SKYPAW_EMAIL%">%SKYPAW_EMAIL%</a></p>
+    <p class="micro">Last updated December 2026.</p>
+  </article>
+</main>
+<footer class="footer">
+  <div class="wrap footer-in">
+    <div class="foot-brand"><img src="img/logo/skypaw-32.png" width="28" height="28" alt=""><b>Skypaw</b><span>For Windows 11 and macOS</span></div>
+    <nav aria-label="Footer"><ul><li><a href="./">Home</a></li><li><a href="mailto:%SKYPAW_EMAIL%">Contact</a></li></ul></nav>
+    <p class="foot-legal">© %SKYPAW_YEAR% %SKYPAW_LEGAL_NAME%</p>
+    <p class="micro foot-note">No cookies or trackers on this site.</p>
+  </div>
+</footer>
+</body>
+</html>

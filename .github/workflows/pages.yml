@@ -1,0 +1,78 @@
+# Builds the Skypaw website (website/) and publishes it to GitHub Pages.
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+# The installer is NOT part of the site: the Download button points at
+# https://github.com/<owner>/<repo>/releases/latest/download/Skypaw-Setup.exe,
+# so publish Skypaw-Setup.exe as an asset of a GitHub Release (see website/README.md).
+name: Website
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'website/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push replaces a queued one, a running one finishes.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Check
+        run: |
+          npm run web:typecheck
+          npm run web:test
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build
+        run: npm run web:build
+        env:
+          # Used for the download link while website/src/site.config.ts still has the OWNER/REPO placeholder.
+          SKYPAW_GITHUB_REPOSITORY: ${{ github.repository }}
+          # Used for canonical, og:url and an absolute og:image while site.config.ts has no siteUrl.
+          SKYPAW_SITE_URL: ${{ steps.pages.outputs.base_url }}
+
+      - name: Make sure no installer is published with the site
+        run: |
+          if find website/dist -iname '*.exe' -o -iname '*.msi' -o -iname '*.dmg' | grep -q .; then
+            echo "::error::website/dist contains an installer. Ship it as a GitHub Release asset instead."
+            exit 1
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

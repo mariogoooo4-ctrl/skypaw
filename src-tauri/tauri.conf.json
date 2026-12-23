@@ -1,0 +1,62 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Skypaw",
+  "version": "1.0.0",
+  "identifier": "com.atmos.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Skypaw",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 620,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "Skypaw",
+    "copyright": "Copyright © 2026 Skypaw. All rights reserved.",
+    "category": "Utility",
+    "shortDescription": "Ambient live wallpapers and weather effects for Windows",
+    "longDescription": "Skypaw turns the Windows desktop into a calm, living scene: curated wallpapers with seasonal collections and gentle snow, rain and ambient effects that play on the desktop behind your icons or over your windows. It runs quietly from the system tray and suspends its effects while a full-screen or maximised window covers the desktop.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "allowDowngrades": true,
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "languages": ["English"],
+        "compression": "lzma",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "./windows/installer-hooks.nsh"
+      },
+      "wix": {
+        "language": "en-US",
+        "upgradeCode": "CDAB690B-D6F0-4BE2-ADAD-67C247B372F1"
+      }
+    }
+  }
+}

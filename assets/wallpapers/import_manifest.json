@@ -1,0 +1,182 @@
+[
+  {
+    "id": "island-lighthouse",
+    "original": "lighthouse-on-the-island-at-night_5376x3072_likeapic.com.jpg",
+    "originalPath": "assets/wallpapers/incoming/lighthouse-on-the-island-at-night_5376x3072_likeapic.com.jpg",
+    "sha256": "86b250202e9f83aef2e32ee4524a50b04ab2320b86751c10acc2e74eea0f78bd",
+    "originalSize": [
+      5376,
+      3072
+    ],
+    "originalBytes": 3345379,
+    "display": "island-lighthouse.jpg",
+    "displaySize": [
+      4200,
+      2400
+    ],
+    "displayBytes": 3079011,
+    "displayMode": "downscaled to cover 3840x2400 (Lanczos, JPEG q95 4:4:4)",
+    "thumb": "island-lighthouse.thumb.jpg",
+    "thumbBytes": 76014
+  },
+  {
+    "id": "neon-highway",
+    "original": "city-highway-at-night-top-view_5120x2880_likeapic.com.jpg",
+    "originalPath": "assets/wallpapers/incoming/city-highway-at-night-top-view_5120x2880_likeapic.com.jpg",
+    "sha256": "e016a4275b65011d8cf893ef15d039a27916a985d68b870710ad52d56d7d07ca",
+    "originalSize": [
+      5120,
+      2880
+    ],
+    "originalBytes": 6535106,
+    "display": "neon-highway.jpg",
+    "displaySize": [
+      4267,
+      2400
+    ],
+    "displayBytes": 2807349,
+    "displayMode": "downscaled to cover 3840x2400 (Lanczos, JPEG q95 4:4:4)",
+    "thumb": "neon-highway.thumb.jpg",
+    "thumbBytes": 67848
+  },
+  {
+    "id": "rio-sunset",
+    "original": "christ-redeemer-at-sunset-view_3840x2160_likeapic.com.jpg",
+    "originalPath": "assets/wallpapers/incoming/christ-redeemer-at-sunset-view_3840x2160_likeapic.com.jpg",
+    "sha256": "a4c6a4a61559503ff959212fe936847e60219793a990360e3b83e9539b6d1357",
+    "originalSize": [
+      3840,
+      2160
+    ],
+    "originalBytes": 1174236,
+    "display": "rio-sunset.jpg",
+    "displaySize": [
+      3840,
+      2160
+    ],
+    "displayBytes": 1174236,
+    "displayMode": "original (unchanged)",
+    "thumb": "rio-sunset.thumb.jpg",
+    "thumbBytes": 90310
+  },
+  {
+    "id": "christmas-aurora",
+    "original": "snowy-christmas-village-under-aurora_8360x4705_likeapic.com.jpg",
+    "originalPath": "assets/wallpapers/incoming/snowy-christmas-village-under-aurora_8360x4705_likeapic.com.jpg",
+    "sha256": "30fba5eff0543a9187d2d5bd1573737380d7afcffe7dc2bfae9bb87215ae20ce",
+    "originalSize": [
+      8360,
+      4705
+    ],
+    "originalBytes": 6098292,
+    "display": "christmas-aurora.jpg",
+    "displaySize": [
+      4264,
+      2400
+    ],
+    "displayBytes": 2983513,
+    "displayMode": "downscaled to cover 3840x2400 (Lanczos, JPEG q95 4:4:4)",
+    "thumb": "christmas-aurora.thumb.jpg",
+    "thumbBytes": 89565
+  },
+  {
+    "id": "snowy-street",
+    "original": "a-cozy-snowcovered-street_8000x5474_likeapic.com.jpg",
+    "originalPath": "assets/wallpapers/incoming/a-cozy-snowcovered-street_8000x5474_likeapic.com.jpg",
+    "sha256": "b5ce3137498f12acdbe60d691ca9e55ecd3e9d2aba8adecb447781dbf83d91f3",
+    "originalSize": [
+      8000,
+      5474
+    ],
+    "originalBytes": 11732654,
+    "display": "snowy-street.jpg",
+    "displaySize": [
+      3840,
+      2628
+    ],
+    "displayBytes": 4542854,
+    "displayMode": "downscaled to cover 3840x2400 (Lanczos, JPEG q95 4:4:4)",
+    "thumb": "snowy-street.thumb.jpg",
+    "thumbBytes": 107357
+  },
+  {
+    "id": "winter-village",
+    "original": "c5aec4be-de77-4bf8-9bef-30cb222faccc.png",
+    "originalPath": "assets/wallpapers/incoming/c5aec4be-de77-4bf8-9bef-30cb222faccc.png",
+    "sha256": "97af6c0ec62f66e6b63f150fbef30c249965595c3a76bd0dbb87387806c7c6e6",
+    "originalSize": [
+      1672,
+      941
+    ],
+    "originalBytes": 2623428,
+    "display": "winter-village.png",
+    "displaySize": [
+      1672,
+      941
+    ],
+    "displayBytes": 2623428,
+    "displayMode": "original (unchanged)",
+    "thumb": "winter-village.thumb.jpg",
+    "thumbBytes": 117143
+  },
+  {
+    "id": "spring-garden-cottage",
+    "original": "8106a090-ebd8-4ebe-9721-c4b2feab8c4a.png",
+    "originalPath": "assets/wallpapers/incoming/8106a090-ebd8-4ebe-9721-c4b2feab8c4a.png",
+    "sha256": "c602678c57e95bbd3eace7bb55f574b57be85b6d402d26c4734b7a04aaf8ee8c",
+    "originalSize": [
+      1672,
+      941
+    ],
+    "originalBytes": 2192329,
+    "display": "spring-garden-cottage.png",
+    "displaySize": [
+      1672,
+      941
+    ],
+    "displayBytes": 2192329,
+    "displayMode": "original (unchanged)",
+    "thumb": "spring-garden-cottage.thumb.jpg",
+    "thumbBytes": 100731
+  },
+  {
+    "id": "summer-campfire",
+    "original": "d3e61eff-85c4-4c68-9b6c-9c66fae8ca0e.png",
+    "originalPath": "assets/wallpapers/incoming/d3e61eff-85c4-4c68-9b6c-9c66fae8ca0e.png",
+    "sha256": "8f718803bf6bd69c96875ece21a722651bb6466056c5e729e6e0f20ff6d1ee29",
+    "originalSize": [
+      1672,
+      941
+    ],
+    "originalBytes": 2348403,
+    "display": "summer-campfire.png",
+    "displaySize": [
+      1672,
+      941
+    ],
+    "displayBytes": 2348403,
+    "displayMode": "original (unchanged)",
+    "thumb": "summer-campfire.thumb.jpg",
+    "thumbBytes": 106286
+  },
+  {
+    "id": "autumn-rain-cottage",
+    "original": "de5f194b-5fef-4a99-94bc-f1678c96eb09.png",
+    "originalPath": "assets/wallpapers/incoming/de5f194b-5fef-4a99-94bc-f1678c96eb09.png",
+    "sha256": "72132d3d9071894945cfec1cfe28b718753f61d5c782c889f8c30f63abd50d2c",
+    "originalSize": [
+      1672,
+      941
+    ],
+    "originalBytes": 2388158,
+    "display": "autumn-rain-cottage.png",
+    "displaySize": [
+      1672,
+      941
+    ],
+    "displayBytes": 2388158,
+    "displayMode": "original (unchanged)",
+    "thumb": "autumn-rain-cottage.thumb.jpg",
+    "thumbBytes": 99278
+  }
+]

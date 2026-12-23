@@ -1,0 +1,6 @@
+# Build output and the staged installer (~94 MB): never committed.
+dist/
+downloads/
+*.exe
+*.msi
+__pycache__/
