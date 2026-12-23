@@ -1,0 +1,2 @@
+# Same line endings on every checkout (Windows CI included): tests and the site CSP hashes read source text.
+* text=auto eol=lf
