@@ -18,7 +18,140 @@ on:
         description: 'Release tag on the website repo (vX.Y.Z, must match the app version). Empty = build only.'
         required: false
         default: ''
-      # Windows goes public as soon as its setup is built; the Mac disk image is added by publish-mac
+      publish:
+        description: 'Publish the files to the website repo release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  # Public builds never contain licence-unverified wallpapers (vite.config.ts, BUILD.md §2).
+  ATMOS_PUBLIC_BUILD: '1'
+
+jobs:
+  meta:
+    name: Version and tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Check that the tag matches the app version
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          pkg=$(node -p "require('./package.json').version")
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n1)
+          echo "tauri.conf.json $version | package.json $pkg | Cargo.toml $cargo"
+          [ "$version" = "$pkg" ] && [ "$version" = "$cargo" ] || { echo "::error::version mismatch"; exit 1; }
+          if [ "$EVENT" = "push" ]; then tag="$REF_NAME"; publish=true; else tag="$INPUT_TAG"; publish="$INPUT_PUBLISH"; fi
+          if [ "$publish" = "true" ] && [ -z "$tag" ]; then echo "::error::publishing needs a tag"; exit 1; fi
+          if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then echo "::error::tag $tag does not match the app version v$version"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows setup
+    needs: meta
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Rust (stable, MSVC)
+        run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+      - run: npm ci
+      # The local release script: version checks, tsc, npm test, cargo test, tauri build
+      # (NSIS + MSI) and the public-build wallpaper checks (BUILD.md §2).
+      - name: Build (scripts/build-release.ps1)
+        shell: powershell
+        run: |
+          & .\scripts\build-release.ps1 -AllowToolDownload -RcLabel ''
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Collect Skypaw-Setup.exe
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw "NSIS setup not found" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $setup.FullName out/Skypaw-Setup.exe
+          Get-FileHash out/Skypaw-Setup.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skypaw-windows
+          path: out/Skypaw-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS disk image (universal)
+    needs: meta
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Rust (stable, Apple silicon + Intel)
+        run: |
+          rustup update stable --no-self-update && rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          key: universal-apple-darwin
+      - run: npm ci
+      # tsc and the unit tests run in the (cheaper) Windows job; `tauri build` type-checks the
+      # frontend again (npm run build = tsc && vite build).
+      - name: Build Skypaw.app and the disk image
+        run: npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+      - name: Public-build wallpaper checks
+        shell: pwsh
+        run: ./scripts/check-public-build.ps1 -Binary src-tauri/target/universal-apple-darwin/release/atmos
+      - name: Collect Skypaw-Mac.dmg
+        run: |
+          set -euo pipefail
+          bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          lipo -info src-tauri/target/universal-apple-darwin/release/atmos
+          codesign --verify --deep --strict --verbose=2 "$bundle/macos/Skypaw.app"
+          dmg=$(ls "$bundle"/dmg/*.dmg | head -n1)
+          hdiutil verify "$dmg"
+          mkdir -p out
+          cp "$dmg" out/Skypaw-Mac.dmg
+          shasum -a 256 out/Skypaw-Mac.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skypaw-macos
+          path: out/Skypaw-Mac.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  # Windows goes public as soon as its setup is built; the Mac disk image is added by publish-mac
   # when it is ready, so a slow or missing macOS runner never holds back the Windows download.
   # If only the Mac job fails, "Re-run failed jobs" builds it again and adds it to the release.
   publish:
