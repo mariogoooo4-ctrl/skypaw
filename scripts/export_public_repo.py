@@ -178,10 +178,12 @@ def adapt_release_workflow(text: str) -> str:
     text = text.replace(
         '          if [ -z "$GH_TOKEN" ]; then echo "::error::secret SITE_RELEASE_TOKEN is not set (see RELEASING.md)"; exit 1; fi\n', "")
     # The publish job writes the release: give only that job write access.
-    text = text.replace(
-        "    if: needs.meta.outputs.publish == 'true'\n    runs-on: ubuntu-latest\n",
-        "    if: needs.meta.outputs.publish == 'true'\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n",
-    )
+    for cond in ("needs.meta.outputs.publish == 'true'",
+                 "always() && needs.meta.outputs.publish == 'true' && needs.macos.result == 'success'"):
+        text = text.replace(
+            f"    if: {cond}\n    runs-on: ubuntu-latest\n",
+            f"    if: {cond}\n    runs-on: ubuntu-latest\n    permissions:\n      contents: write\n",
+        )
     head = text.split("name: Release", 1)
     header = """# Skypaw release: builds the two downloads and attaches them to a Release of this repo.
 #
