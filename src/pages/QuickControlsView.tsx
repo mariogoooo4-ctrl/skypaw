@@ -44,6 +44,7 @@ import {
   type QuickAction, type R4,
 } from '../data/quickActions';
 
+const QUICK_OUTSIDE_PRESS_EVENT = 'atmos://quick-outside-press';
 const BTN = 56;                  // window size when collapsed (CSS px); button is 48 inside
 const PANEL = { w: 316, h: 352 };
 const SNAP = 28, MARGIN = 12;
@@ -156,6 +157,9 @@ export default function QuickControlsView() {
     layout(open, posRef.current);
     persist({ open });
   };
+  // macOS: a press anywhere outside the open panel closes it, as a Mac popover does (the panel
+  // never becomes the key window, so it gets no blur). Rust sends this event only on a Mac.
+  useTauriEvent<null>(QUICK_OUTSIDE_PRESS_EVENT, () => { if (ui.open && !drag.current) setOpen(false); });
 
   // ── Drag the button (pointer capture; screen deltas → physical px) ────────
   const onPointerDown = (e: React.PointerEvent) => {

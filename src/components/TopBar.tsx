@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'react';
 import { IconAtmos, IconClose, IconSearch, IconSettings } from './Icons';
 import WeatherTimeWidget from './WeatherTimeWidget';
+import { IS_MAC } from '../data/platform';
 
 interface TopBarProps {
   query: string;
@@ -32,11 +33,11 @@ export default function TopBar({ query, onQueryChange, onOpenSettings, settingsO
       <div className="topbar-search field-search" role="search">
         <IconSearch size={15} />
         <input ref={input} type="search" placeholder="Search looks: snow, night, city…" value={query}
-          onChange={e => onQueryChange(e.target.value)} aria-label="Search looks" aria-keyshortcuts="Control+K"
+          onChange={e => onQueryChange(e.target.value)} aria-label="Search looks" aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
           onKeyDown={e => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); onQueryChange(''); } }} />
         {query
           ? <button className="field-clear" onClick={() => { onQueryChange(''); input.current?.focus(); }} aria-label="Clear search"><IconClose size={11} /></button>
-          : <kbd className="kbd">Ctrl K</kbd>}
+          : <kbd className="kbd">{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>}
       </div>
       <div className="topbar-right">
         <WeatherTimeWidget onSetUp={() => onOpenSettings('weather')} />

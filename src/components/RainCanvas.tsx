@@ -20,6 +20,7 @@ import { wallClock, type Region } from '../rain/atmosphere';
 import { drawLedges, drawDrips, drawTaskbar, drawFx } from '../rain/render';
 import { FixedStepper } from '../snow/timestep';
 import { getScheduler, type FrameStatus } from '../engine/scheduler';
+import { windowOrigin } from '../data/screenOrigin';
 
 export interface RainParams {
   enabled: boolean;
@@ -116,7 +117,8 @@ export default function RainCanvas({
     let unlisten: (() => void) | undefined;
     listen<{ x: number; y: number }>('atmos://cursor-pos', ev => {
       const dpr = window.devicePixelRatio || 1;
-      sim.setCursor(ev.payload.x / dpr - window.screenLeft, ev.payload.y / dpr - window.screenTop, performance.now() / 1000);
+      const o = windowOrigin();
+      sim.setCursor(ev.payload.x / dpr - o.x, ev.payload.y / dpr - o.y, performance.now() / 1000);
       if (sim.params.cursorInteraction) getScheduler().wake();
     }).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(() => {});
     return () => { disposed = true; unlisten?.(); window.removeEventListener('mousemove', onMove); };

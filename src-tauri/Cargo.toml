@@ -1,6 +1,6 @@
 [package]
 name = "atmos"
-version = "1.0.0"
+version = "1.0.1"
 description = "ATMOS - ambient live wallpapers and weather effects for Windows"
 authors = ["ATMOS"]
 edition = "2024"
@@ -59,7 +59,8 @@ block2 = "0.6"
 dispatch2 = "0.3"
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std", "block2", "NSArray", "NSData", "NSDate", "NSDictionary", "NSError", "NSGeometry",
-    "NSObject", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSURLSession", "NSValue",
+    "NSObject", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSURLSession", "NSUserDefaults",
+    "NSValue",
 ] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std", "libc", "NSEvent", "NSGraphics", "NSResponder", "NSRunningApplication", "NSScreen",

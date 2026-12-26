@@ -18,6 +18,7 @@ import { isEdgeVisibleAt } from '../data/occlusion';
 import type { OccludedWindow, VisibleRect } from '../data/occlusion';
 import { fitCanvasToDisplay, releaseCanvas } from './canvasHiDpi';
 import { getScheduler, type FrameStatus } from '../engine/scheduler';
+import { windowOrigin } from '../data/screenOrigin';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -414,8 +415,8 @@ export default function AutumnLeavesCanvas({
     listen<{ x: number; y: number }>('atmos://cursor-pos', (ev) => {
       const dpr = window.devicePixelRatio || 1;
       cursorRef.current = {
-        x: ev.payload.x / dpr - window.screenLeft,
-        y: ev.payload.y / dpr - window.screenTop,
+        x: ev.payload.x / dpr - windowOrigin().x,
+        y: ev.payload.y / dpr - windowOrigin().y,
       };
     }).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(() => {});
     return () => { disposed = true; unlisten?.(); cursorRef.current = { x: -9999, y: -9999 }; };

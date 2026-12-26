@@ -17,7 +17,7 @@ and `tauri.conf.json` still builds NSIS + MSI.
 | Weather overlay (`atmos-overlay`) | top-most layered window | `NSFloatingWindowLevel` (3): above normal windows, below the Dock (20), menu bar (24), menus and alerts. All Spaces, beside full-screen apps (`fullScreenAuxiliary`), transparent, no shadow, click-through | `make_overlay` |
 | Quick Controls | top-most | floating + 1, never takes key focus (`orderFrontRegardless`) | `make_quick_controls` |
 | Window tracker (snow on windows) | EnumWindows + WinEvent hooks | `CGWindowListCopyWindowInfo(OnScreenOnly, ExcludeDesktopElements)`, layer 0 only, polled (50 ms for 1 s after a change, else 200 ms). Same JSON, `title` always empty | `macos.rs` tracker, `mac_logic.rs` |
-| Ground (where snow lands) | taskbar | the Dock when it is at the bottom and visible. A side or auto-hidden Dock gives no ground; snow falls off the bottom | `mac_logic::dock_ground` |
+| Ground (where snow lands) | taskbar | the Dock when it is at the bottom and visible, as wide as the Dock itself (centred; the width comes from the Dock's settings and the running apps, calibrated in `lab/mac`). A side or auto-hidden Dock gives no ground; snow falls off the bottom | `mac_logic::dock_ground`, `dock_width` |
 | Cursor play | GetCursorPos / GetAsyncKeyState | `NSEvent.mouseLocation` (flipped), `pressedMouseButtons`; desk = no window under the cursor | `cursor_physical`, `desktop_at` |
 | System wallpaper (read, for the rain layer) | SPI_GETDESKWALLPAPER | `NSWorkspace.desktopImageURLForScreen` + options (fill / fit / stretch / center) | `system_wallpaper.rs` |
 | Weather | WinHTTP | `NSURLSession` with the same User-Agent rule (MET Norway) | `weather_http.rs` |
@@ -33,6 +33,28 @@ prompt); the wallpaper URL is public API.
 **System wallpaper is read, never set**, on both systems: the Windows build does not change the
 OS wallpaper either. Skypaw draws its looks in its own desktop-level window and "Give the desktop
 back" closes that window, so the user's picture is back with nothing to restore.
+
+## Found on a real Mac (GitHub macOS 15 runners, `lab/mac`)
+
+`lab/mac` builds Skypaw on a GitHub macOS runner, measures the Dock through Accessibility (the
+runner allows it; Skypaw itself never asks), runs Skypaw with `SKYPAW_LAB=1`, drives the mouse
+with synthetic events and takes screenshots. It lives on the public repo's `mac-lab` branch
+(results on `mac-lab-results-*`); `lab/` is never exported to `master`.
+
+- **Cursor play did nothing.** WebKit reports `window.screenTop` from the bottom of the primary
+  screen: the full-screen overlay reads 768 on a 768-point screen, so every cursor sample landed
+  a screen height above the snow. `src/data/screenOrigin.ts` converts it.
+- **The Dock's window covers the whole screen** (owner "Dock", layer 20), so the snow lay in a
+  full-width band like a Windows taskbar. The width now comes from `com.apple.dock` (tile size,
+  pinned apps, folders, recents) and the running apps: pitch = tile size × 17/16 rounded to even,
+  a divider 0.45 pitch, 3 points at each end, and a Dock too wide for the screen shrinks to leave
+  about 0.79 pitch free at each side. Within 2.5 points of the Accessibility frame at every size
+  measured. Minimized windows are not counted (not readable without Accessibility).
+- **Quick Controls took two clicks.** The first click on a window that is not key only focused
+  it; `accept_first_mouse` fixes that. Its panel also closes on a press outside it (Rust watches
+  the button in the cursor poll), as a Mac popover does.
+- Window titles are readable on the runner because it grants Screen Recording; Skypaw still never
+  reads them.
 
 ## Deliberate differences
 

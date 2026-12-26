@@ -11,17 +11,20 @@
 import { getScheduler, type FrameStatus } from '../engine/scheduler';
 import { useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
 import type { OccludedWindow, VisibleRect } from '../data/occlusion';
 import type { TrackedWindow } from '../hooks/useWindowTracker';
 import type { SnowPlaySettings } from '../data/effectsState';
 import { fitCanvasToDisplay, releaseCanvas } from './canvasHiDpi';
 import { SnowSim, type WindowInput } from '../snow/simulation';
 import { FixedStepper } from '../snow/timestep';
-import { FIXED_DT } from '../snow/constants';
+import { FIXED_DT, SURFACE_ID_TASKBAR } from '../snow/constants';
 import { maxHeight } from '../snow/surface';
 import type { SnowSurface } from '../snow/surface';
 import { drawSurface, drawFlakes, drawLoose, drawBalls, drawCarry, drawExposure, drawToolCursor } from '../snow/render';
 import { brushRadius } from '../snow/simulation';
+import { windowOrigin } from '../data/screenOrigin';
+import { IS_MAC } from '../data/platform';
 
 export interface SnowParams {
   enabled: boolean;
@@ -124,7 +127,10 @@ export default function SnowCanvas({
   useEffect(() => {
     if (!taskbarRect) { sim.setTaskbar(null); return; }
     const dpr = window.devicePixelRatio || 1;
-    sim.setTaskbar({ left: taskbarRect[0] / dpr, top: taskbarRect[1] / dpr, right: taskbarRect[2] / dpr, bottom: taskbarRect[3] / dpr });
+    const rect = { left: taskbarRect[0] / dpr, top: taskbarRect[1] / dpr, right: taskbarRect[2] / dpr, bottom: taskbarRect[3] / dpr };
+    // The Mac Dock has rounded ends (about a fifth of its height): the snow follows them down
+    // instead of overhanging the corners. A Windows taskbar is square.
+    sim.setTaskbar(rect, IS_MAC ? Math.min(20, (rect.bottom - rect.top) * 0.2) : 0);
   }, [sim, taskbarRect]);
 
   // Cursor, local events (the app preview; the click-through overlay gets none).
@@ -150,12 +156,35 @@ export default function SnowCanvas({
     listen<{ x: number; y: number; down?: boolean; desk?: boolean }>('atmos://cursor-pos', ev => {
       const dpr = window.devicePixelRatio || 1;
       const { x, y, down = false, desk = false } = ev.payload;
-      sim.setPointer(x / dpr - window.screenLeft, y / dpr - window.screenTop, down, desk, performance.now() / 1000);
+      const o = windowOrigin();
+      sim.setPointer(x / dpr - o.x, y / dpr - o.y, down, desk, performance.now() / 1000);
       // Cursor activity: make sure the loop runs (it may idle while nothing moves).
       if (!sim.isFullySuspended()) scheduler.wake();
     }).then(fn => { if (disposed) fn(); else unlisten = fn; }).catch(() => {});
     return () => { disposed = true; unlisten?.(); };
   }, [sim, enabled, cursorPlay, snowPlayMode]);
+
+  // Mac lab only (SKYPAW_LAB set; lab_enabled is false everywhere else): one line a second with
+  // the pointer and the ground as the overlay sees them.
+  useEffect(() => {
+    if (!enabled || !cursorPlay) return;
+    let disposed = false;
+    let id: ReturnType<typeof setInterval> | undefined;
+    invoke<boolean>('lab_enabled').then(on => {
+      if (!on || disposed) return;
+      id = setInterval(() => {
+        const tb = sim.surfaces.get(SURFACE_ID_TASKBAR);
+        const line = JSON.stringify({
+          cx: Math.round(sim.cursorX), cy: Math.round(sim.cursorY), down: sim['buttonDown'],
+          sl: window.screenLeft, st: window.screenTop, origin: windowOrigin(), dpr: window.devicePixelRatio, vw: innerWidth, vh: innerHeight,
+          ground: sim['taskbar'], groundSnow: tb ? Math.round(tb.h.reduce((a, b) => a + b, 0)) : null,
+          blockers: sim['blockers'].length, surfaces: sim.surfaceList.length, balls: sim.balls.length, carry: sim.carry.active,
+        });
+        invoke('lab_log', { line }).catch(() => {});
+      }, 1000);
+    }).catch(() => {});
+    return () => { disposed = true; if (id) clearInterval(id); };
+  }, [sim, enabled, cursorPlay]);
 
   // Snow Play: the overlay only receives mouse input while play mode is on.
   useEffect(() => {

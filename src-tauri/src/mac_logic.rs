@@ -93,7 +93,11 @@ pub fn display_layout(screens: &[Screen], scale: f64) -> Vec<DisplayInfo> {
 /// owner "Dock", top-left points). When one of them is the visible Dock (it touches the bottom
 /// inset and is narrower than the screen), the ground is narrowed to it so snow does not settle
 /// on thin air beside a short Dock.
-pub fn dock_ground(primary: &Screen, dock_windows: &[PtRect]) -> Option<PtRect> {
+///
+/// The Dock's own window covers the whole screen on current macOS, so usually none of them is
+/// narrower: then `width` (the Dock's width in points from [`dock_width`]) centres the ground
+/// on the screen, as the Dock itself is centred. Without either, the whole bottom strip.
+pub fn dock_ground(primary: &Screen, dock_windows: &[PtRect], width: Option<f64>) -> Option<PtRect> {
     let f = primary.frame;
     let v = primary.visible;
     let inset = f.bottom() - v.bottom();
@@ -103,14 +107,102 @@ pub fn dock_ground(primary: &Screen, dock_windows: &[PtRect]) -> Option<PtRect> 
         .filter(|d| d.h > 0.0 && d.w > 0.0 && d.w < f.w - 1.0 && d.h <= inset + 40.0)
         .filter(|d| d.bottom() >= strip.y + 1.0 && d.y <= f.bottom() && d.x < f.right() && d.right() > f.x)
         .max_by(|a, b| a.w.partial_cmp(&b.w).unwrap_or(std::cmp::Ordering::Equal));
-    Some(match dock {
-        Some(d) => {
+    Some(match (dock, width) {
+        (Some(d), _) => {
             let l = d.x.max(f.x);
             PtRect::new(l, strip.y, d.right().min(f.right()) - l, inset)
         }
-        None => strip,
+        (None, Some(w)) if w > 0.0 && w < f.w => {
+            let top = strip.y - DOCK_TOP_ABOVE_VISIBLE;
+            PtRect::new(f.x + (f.w - w) / 2.0, top, w, f.bottom() - top)
+        }
+        _ => strip,
     })
 }
+
+// ── The Dock's width (no permission) ─────────────────────────────────────────
+
+/// One entry of com.apple.dock `persistent-apps`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DockTile {
+    /// `tile-type`: "file-tile" (an app), "spacer-tile", "small-spacer-tile".
+    pub kind: String,
+    /// `tile-data` / `bundle-identifier` (empty for spacers).
+    pub id: String,
+}
+
+/// What decides the Dock's width, readable without any permission: its settings
+/// (com.apple.dock) and the regular running applications.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DockInputs {
+    /// `tilesize`, points.
+    pub tile: f64,
+    pub pinned: Vec<DockTile>,
+    /// `show-recents`: running and recent apps that are not pinned get their own section.
+    pub show_recents: bool,
+    /// `recent-apps` bundle ids (the recents section, when shown).
+    pub recent_ids: Vec<String>,
+    /// `persistent-others`: folders and stacks right of the divider.
+    pub others: usize,
+    /// Bundle ids of the running apps with a Dock icon (activation policy regular).
+    pub running_ids: Vec<String>,
+}
+
+const FINDER: &str = "com.apple.finder";
+
+/// Tiles in the Dock: (app section incl. Finder and running apps that are not pinned, recents
+/// section, right section incl. Trash). On macOS 15 a running app that is not pinned sits at
+/// the end of the app section (lab/mac); the recents section holds the recent apps that are
+/// neither pinned nor running, when "Show suggested and recent apps" is on.
+/// Minimized windows (when they are not minimized into their app's icon) are not counted: they
+/// cannot be read without Accessibility, so the estimate is then a little short.
+pub fn dock_tiles(i: &DockInputs) -> (f64, f64, f64) {
+    let mut apps = 1.0; // Finder, always first
+    let mut seen: Vec<&str> = vec![FINDER];
+    for t in &i.pinned {
+        apps += match t.kind.as_str() { "small-spacer-tile" => DOCK_SMALL_SPACER, _ => 1.0 };
+        if !t.id.is_empty() { seen.push(&t.id); }
+    }
+    for id in &i.running_ids {
+        if !seen.contains(&id.as_str()) { seen.push(id); apps += 1.0; }
+    }
+    let mut recents = 0.0;
+    if i.show_recents {
+        for id in &i.recent_ids {
+            if !seen.contains(&id.as_str()) { seen.push(id); recents += 1.0; }
+        }
+    }
+    (apps, recents, i.others as f64 + 1.0)
+}
+
+/// A tile's pitch for a `tilesize` (points). Measured on macOS 15 (lab/mac, Apple silicon and
+/// Intel): 36 -> 38, 48 -> 52, 64 -> 68, i.e. 17/16 of the size, rounded to an even number.
+pub fn dock_pitch(tile: f64) -> f64 { 2.0 * (tile * 17.0 / 32.0 + 0.5).floor() }
+
+/// The Dock's width (points) at rest on a screen `screen_w` points wide: every tile takes one
+/// pitch, a divider 0.45 of it, and the two ends 3 points together each (lab/mac: within 2 points
+/// at every size measured). A Dock that would not fit leaves about 0.79 of a pitch free at each
+/// side and shrinks its tiles to fit. Magnification grows it only under the cursor.
+pub fn dock_width(i: &DockInputs, screen_w: f64) -> Option<f64> {
+    if !(i.tile > 0.0) || !(screen_w > 0.0) { return None; }
+    let (apps, recents, right) = dock_tiles(i);
+    let dividers = if recents > 0.0 { 2.0 } else { 1.0 };
+    let units = apps + recents + right + dividers * DOCK_DIVIDER;
+    let mut pitch = dock_pitch(i.tile);
+    if units * pitch + DOCK_ENDS + 2.0 * DOCK_SIDE_ROOM * pitch > screen_w {
+        pitch = (screen_w - DOCK_ENDS) / (units + 2.0 * DOCK_SIDE_ROOM);
+    }
+    Some(units * pitch + DOCK_ENDS)
+}
+
+/// Calibration (lab/mac): a divider and the free room beside a full Dock, in pitches; the two
+/// ends together, in points; a small spacer, in tiles.
+const DOCK_DIVIDER: f64 = 0.45;
+const DOCK_SIDE_ROOM: f64 = 0.79;
+const DOCK_ENDS: f64 = 6.0;
+const DOCK_SMALL_SPACER: f64 = 0.5;
+/// The Dock's top edge sits this far above the bottom of the visible frame (lab/mac: 3 to 4).
+const DOCK_TOP_ABOVE_VISIBLE: f64 = 4.0;
 
 // ── Windows (CGWindowListCopyWindowInfo) ─────────────────────────────────────
 
@@ -284,21 +376,79 @@ mod tests {
     fn bottom_dock_is_the_ground() {
         let s = laptop();
         // No Dock window reading: the whole bottom strip.
-        assert_eq!(dock_ground(&s, &[]), Some(PtRect::new(0.0, 912.0, 1512.0, 70.0)));
+        assert_eq!(dock_ground(&s, &[], None), Some(PtRect::new(0.0, 912.0, 1512.0, 70.0)));
         // The Dock's own window is narrower: the ground follows it.
-        let g = dock_ground(&s, &[PtRect::new(400.0, 908.0, 712.0, 74.0)]).unwrap();
+        let g = dock_ground(&s, &[PtRect::new(400.0, 908.0, 712.0, 74.0)], Some(500.0)).unwrap();
         assert_eq!((g.x, g.y, g.w, g.h), (400.0, 912.0, 712.0, 70.0));
         // A full-screen Dock-owned window (Mission Control, Launchpad) is not the Dock.
-        assert_eq!(dock_ground(&s, &[PtRect::new(0.0, 0.0, 1512.0, 982.0)]), Some(PtRect::new(0.0, 912.0, 1512.0, 70.0)));
+        assert_eq!(dock_ground(&s, &[PtRect::new(0.0, 0.0, 1512.0, 982.0)], None), Some(PtRect::new(0.0, 912.0, 1512.0, 70.0)));
+    }
+
+    fn tile(kind: &str, id: &str) -> DockTile { DockTile { kind: kind.into(), id: id.into() } }
+
+    #[test]
+    fn dock_tiles_count_finder_pinned_running_recents_and_trash() {
+        let mut i = DockInputs {
+            tile: 48.0,
+            pinned: vec![tile("file-tile", "com.apple.Safari"), tile("file-tile", "com.apple.mail"), tile("small-spacer-tile", "")],
+            show_recents: false,
+            recent_ids: vec!["com.apple.TextEdit".into(), "com.apple.Safari".into(), "com.atmos.desktop".into()],
+            others: 1,
+            running_ids: vec![FINDER.into(), "com.apple.Safari".into(), "com.atmos.desktop".into(), "com.atmos.desktop".into()],
+        };
+        // Finder + 2 apps + a small spacer + Skypaw (running, not pinned, once) | Downloads + Trash.
+        assert_eq!(dock_tiles(&i), (4.0 + DOCK_SMALL_SPACER, 0.0, 2.0));
+        // Recents on: TextEdit gets the recents section (Safari is pinned, Skypaw already shown).
+        i.show_recents = true;
+        assert_eq!(dock_tiles(&i), (4.0 + DOCK_SMALL_SPACER, 1.0, 2.0));
+        i.tile = 0.0;
+        assert_eq!(dock_width(&i, 1512.0), None);
+    }
+
+    /// The macOS 15 runners' stock Dock: Finder, 16 or 17 pinned apps, Downloads, Trash.
+    fn stock(tile: f64, extra: usize, intel: bool) -> DockInputs {
+        let n = if intel { 16 } else { 17 } + extra;
+        DockInputs {
+            tile, show_recents: true, others: 1,
+            pinned: (0..n).map(|k| tile_id(k)).collect(),
+            ..Default::default()
+        }
+    }
+    fn tile_id(k: usize) -> DockTile { tile("file-tile", &format!("app.{k}")) }
+
+    #[test]
+    fn dock_width_matches_the_lab_measurements() {
+        assert_eq!((dock_pitch(36.0), dock_pitch(48.0), dock_pitch(64.0)), (38.0, 52.0, 68.0));
+        // (tile size, extra apps, Intel runner?, screen width, AX width of the Dock)
+        let cases = [
+            (36.0, 0, true, 1920.0, 746.0), (48.0, 0, true, 1920.0, 1018.0), (64.0, 0, true, 1920.0, 1328.0),
+            (48.0, 3, true, 1920.0, 1174.0), (64.0, 3, true, 1920.0, 1532.0),
+            (36.0, 0, false, 1024.0, 784.0),
+            // Too wide for a 1024-point screen: the Dock shrinks itself.
+            (48.0, 0, false, 1024.0, 950.0), (64.0, 0, false, 1024.0, 950.0), (48.0, 3, false, 1024.0, 960.0),
+        ];
+        for (ts, extra, intel, sw, ax) in cases {
+            let w = dock_width(&stock(ts, extra, intel), sw).unwrap();
+            assert!((w - ax).abs() <= 2.5, "tilesize {ts} +{extra} intel={intel} on {sw}: {w} vs {ax}");
+        }
+    }
+
+    #[test]
+    fn an_estimated_width_centres_the_ground_on_the_docks_top_edge() {
+        let s = laptop();
+        let g = dock_ground(&s, &[PtRect::new(0.0, 0.0, 1512.0, 982.0)], Some(700.0)).unwrap();
+        assert_eq!((g.x, g.y, g.w, g.h), (406.0, 908.0, 700.0, 74.0));
+        // Wider than the screen: the whole strip.
+        assert_eq!(dock_ground(&s, &[], Some(2000.0)), Some(PtRect::new(0.0, 912.0, 1512.0, 70.0)));
     }
 
     #[test]
     fn hidden_or_side_dock_is_no_ground() {
         let mut s = laptop();
         s.visible = PtRect::new(0.0, 33.0, 1512.0, 949.0);       // auto-hide: no bottom inset
-        assert_eq!(dock_ground(&s, &[]), None);
+        assert_eq!(dock_ground(&s, &[], None), None);
         s.visible = PtRect::new(70.0, 33.0, 1442.0, 949.0);      // Dock on the left
-        assert_eq!(dock_ground(&s, &[]), None);
+        assert_eq!(dock_ground(&s, &[], None), None);
     }
 
     #[test]

@@ -104,7 +104,8 @@ export function createSurface(
     exposure: new Float32Array(cols).fill(1),
     drift: new Float32Array(cols),
     clip: [],
-    cornerR: kind === 'window' ? cornerR : 0,
+    // The Mac Dock's ground has rounded ends too (Windows taskbars pass 0).
+    cornerR: kind === 'window' || kind === 'taskbar' ? cornerR : 0,
     capScale: -1,
     capWind: 0,
     anyVisible: true,
@@ -360,7 +361,7 @@ export function reshape(
   const inner = Math.max(1, Math.ceil(width / COLUMN));
   if (inner === s.inner) {
     s.left = left; s.top = top; s.width = width;
-    if (cornerR !== s.cornerR && s.kind === 'window') { s.cornerR = cornerR; buildBase(s); }
+    if (cornerR !== s.cornerR && (s.kind === 'window' || s.kind === 'taskbar')) { s.cornerR = cornerR; buildBase(s); }
     return;
   }
   const oldLeft = s.left, oldTop = s.top, oldOv = s.ov, oldCols = s.cols;
@@ -381,7 +382,7 @@ export function reshape(
     }
   }
   s.left = left; s.top = top; s.width = width; s.inner = inner; s.cols = cols;
-  s.cornerR = s.kind === 'window' ? cornerR : 0;
+  s.cornerR = s.kind === 'window' || s.kind === 'taskbar' ? cornerR : 0;
   s.h = h; s.fresh = fr;
   s.cap = new Float32Array(cols);
   s.base = new Float32Array(cols);

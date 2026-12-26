@@ -143,6 +143,20 @@ fn sync_overlay_config(
     Ok(cfg.seq)
 }
 
+/// Mac lab (SKYPAW_LAB set): the overlay logs what it sees. Always false on Windows.
+#[tauri::command]
+fn lab_enabled() -> bool {
+    #[cfg(target_os = "macos")]
+    { macos::lab() }
+    #[cfg(not(target_os = "macos"))]
+    { false }
+}
+
+#[tauri::command]
+fn lab_log(line: String) {
+    if lab_enabled() { eprintln!("[lab-js] {line}"); }
+}
+
 #[tauri::command]
 fn get_overlay_config(store: tauri::State<OverlayConfigStore>) -> Option<OverlayConfig> {
     store.0.lock().ok().and_then(|s| s.clone())
@@ -593,6 +607,9 @@ async fn stop_desktop(app: tauri::AppHandle) -> Result<(), String> {
 // "large foreground window"). Its page sizes/positions it via quick_set_bounds.
 
 const QUICK_LABEL: &str = "atmos-quick";
+/// macOS: a press outside Quick Controls (the panel closes; see the cursor poll).
+#[cfg(target_os = "macos")]
+const QUICK_OUTSIDE_PRESS_EVENT: &str = "atmos://quick-outside-press";
 
 #[cfg(target_os = "windows")]
 fn hwnd_of(win: &tauri::WebviewWindow) -> Option<isize> {
@@ -661,6 +678,9 @@ async fn show_quick_controls(app: tauri::AppHandle) -> Result<(), String> {
             .skip_taskbar(true)
             .resizable(false)
             .focused(false)
+            // The first click on the button works even while another app is active (a
+            // WKWebView in a window that is not key otherwise only takes the click as focus).
+            .accept_first_mouse(true)
             .inner_size(64.0, 64.0)
             .visible(false)        // the page positions it, then shows it
             .build()
@@ -1139,6 +1159,8 @@ pub fn run() {
 
             // ── Screen locked / display off / battery (atmos://power-state) ──
             power_state::start(app.handle().clone());
+            #[cfg(target_os = "macos")]
+            macos::lab_start(app.handle().clone());
 
             // ── Global cursor polling (physical coords → atmos://cursor-pos) ──
             // Only the overlay's effects (Snow, Rain, Autumn Leaves) use the cursor:
@@ -1162,11 +1184,20 @@ pub fn run() {
                     let mut last_x = i32::MIN;
                     let mut last_y = i32::MIN;
                     let mut button = cursor_play::ButtonTracker::default();
+                    // macOS: Quick Controls' panel closes on a press anywhere outside it (a Mac
+                    // popover does; its window never becomes key, so it gets no blur to close on).
+                    #[cfg(target_os = "macos")]
+                    let mut quick_was_down = false;
                     loop {
-                        let wanted = power_state::current().screen_active
-                            && app_handle_cursor.get_webview_window("atmos-overlay").is_some();
+                        let overlay_open = app_handle_cursor.get_webview_window("atmos-overlay").is_some();
+                        #[cfg(target_os = "macos")]
+                        let quick_open = app_handle_cursor.get_webview_window(QUICK_LABEL).is_some();
+                        #[cfg(not(target_os = "macos"))]
+                        let quick_open = false;
+                        let wanted = power_state::current().screen_active && (overlay_open || quick_open);
                         tokio::time::sleep(std::time::Duration::from_millis(if wanted { 16 } else { 250 })).await;
                         if !wanted { last_x = i32::MIN; last_y = i32::MIN; button = Default::default(); continue; }
+                        if !overlay_open { last_x = i32::MIN; last_y = i32::MIN; button = Default::default(); }
                         #[cfg(target_os = "windows")]
                         {
                             use windows::Win32::Foundation::POINT;
@@ -1192,7 +1223,21 @@ pub fn run() {
                             // NSEvent.mouseLocation in physical px of the primary screen (top-left).
                             if let Some((x, y)) = macos::cursor_physical() {
                                 let pressed = cursor_play::primary_button_down();
+                                if pressed && !quick_was_down {
+                                    if let Some(q) = app_handle_cursor.get_webview_window(QUICK_LABEL) {
+                                        if macos::press_outside(&q, x, y) {
+                                            let _ = app_handle_cursor.emit_to(QUICK_LABEL, QUICK_OUTSIDE_PRESS_EVENT, ());
+                                        }
+                                    }
+                                }
+                                quick_was_down = pressed;
+                            }
+                            if let (true, Some((x, y))) = (overlay_open, macos::cursor_physical()) {
+                                let pressed = cursor_play::primary_button_down();
                                 let button_changed = button.update(pressed, || cursor_play::desktop_at(x, y));
+                                if button_changed && macos::lab() {
+                                    eprintln!("[lab] button down={} desk={} at {x},{y}", button.down, button.desk);
+                                }
                                 if button_changed || x != last_x || y != last_y {
                                     last_x = x;
                                     last_y = y;
@@ -1432,6 +1477,8 @@ pub fn run() {
             get_system_wallpaper,
             // RC2: real weather (MET Norway + Nominatim via WinHTTP)
             weather_http::weather_request,
+            lab_enabled,
+            lab_log,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

@@ -16,8 +16,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use objc2::MainThreadMarker;
-use objc2_app_kit::{NSEvent, NSFloatingWindowLevel, NSScreen, NSWindow, NSWindowCollectionBehavior, NSWorkspace};
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{AllocAnyThread, MainThreadMarker};
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSUserDefaults};
+use objc2_app_kit::{NSApplicationActivationPolicy, NSEvent, NSFloatingWindowLevel, NSScreen, NSWindow, NSWindowCollectionBehavior, NSWorkspace};
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
 use objc2_core_graphics::{
     kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
@@ -98,7 +101,53 @@ pub fn dock_rect_physical() -> Option<[i32; 4]> {
     let s = screens()?;
     let primary = s.screens.first()?;
     let docks: Vec<PtRect> = window_list().into_iter().filter(|w| w.owner == "Dock").map(|w| w.bounds).collect();
-    mac_logic::dock_ground(primary, &docks).map(|r| mac_logic::to_phys(&r, s.scale))
+    let width = mac_logic::dock_width(&dock_inputs(), primary.frame.w);
+    mac_logic::dock_ground(primary, &docks, width).map(|r| mac_logic::to_phys(&r, s.scale))
+}
+
+// ── What the Dock shows (no permission: its own settings and the running apps) ──
+
+fn ns_key(k: &str) -> Retained<NSString> { NSString::from_str(k) }
+
+fn dict_get(d: &NSDictionary, key: &str) -> Option<Retained<AnyObject>> {
+    let k = ns_key(key);
+    let k: &AnyObject = k.as_ref();
+    d.objectForKey(k)
+}
+
+fn as_string(o: Option<Retained<AnyObject>>) -> Option<String> {
+    o.and_then(|o| o.downcast::<NSString>().ok()).map(|s| s.to_string())
+}
+
+/// com.apple.dock (tile size, pinned apps, folders, recents) and the regular running apps.
+pub fn dock_inputs() -> mac_logic::DockInputs {
+    objc2::rc::autoreleasepool(|_| {
+        let mut i = mac_logic::DockInputs { tile: 48.0, show_recents: true, ..Default::default() };
+        if let Some(d) = NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(&ns_key("com.apple.dock"))) {
+            let num = |k: &str| d.objectForKey(&ns_key(k)).and_then(|o| o.downcast::<NSNumber>().ok()).map(|n| n.doubleValue());
+            let arr = |k: &str| d.objectForKey(&ns_key(k)).and_then(|o| o.downcast::<NSArray>().ok());
+            if let Some(v) = num("tilesize").filter(|v| *v >= 16.0 && *v <= 128.0) { i.tile = v; }
+            if let Some(v) = num("show-recents") { i.show_recents = v != 0.0; }
+            for e in arr("persistent-apps").map(|a| a.to_vec()).unwrap_or_default() {
+                let Ok(e) = e.downcast::<NSDictionary>() else { continue };
+                let kind = as_string(dict_get(&e, "tile-type")).unwrap_or_default();
+                let id = dict_get(&e, "tile-data").and_then(|t| t.downcast::<NSDictionary>().ok())
+                    .and_then(|t| as_string(dict_get(&t, "bundle-identifier")));
+                i.pinned.push(mac_logic::DockTile { kind, id: id.unwrap_or_default() });
+            }
+            for e in arr("recent-apps").map(|a| a.to_vec()).unwrap_or_default() {
+                let Ok(e) = e.downcast::<NSDictionary>() else { continue };
+                if let Some(id) = dict_get(&e, "tile-data").and_then(|t| t.downcast::<NSDictionary>().ok())
+                    .and_then(|t| as_string(dict_get(&t, "bundle-identifier"))) { i.recent_ids.push(id); }
+            }
+            i.others = arr("persistent-others").map_or(0, |a| a.count());
+        }
+        for app in NSWorkspace::sharedWorkspace().runningApplications().iter() {
+            if app.activationPolicy() != NSApplicationActivationPolicy::Regular { continue; }
+            if let Some(id) = app.bundleIdentifier() { i.running_ids.push(id.to_string()); }
+        }
+        i
+    })
 }
 
 // ── Window list ───────────────────────────────────────────────────────────────
@@ -306,6 +355,23 @@ pub fn order_front(win: &tauri::WebviewWindow) -> Result<(), String> {
     with_ns_window(win, |w, _| w.orderFrontRegardless())
 }
 
+/// Did a press at this point (physical px) land outside this window while it is shown?
+/// Read once per press (Quick Controls closes its panel on an outside press).
+pub fn press_outside(win: &tauri::WebviewWindow, x: i32, y: i32) -> bool {
+    let Ok(ptr) = win.ns_window() else { return false };
+    let ptr = ptr as usize;
+    if ptr == 0 { return false; }
+    let Some(sc) = SCREENS.lock().ok().and_then(|g| g.clone()) else { return false };
+    dispatch2::run_on_main(move |_| {
+        // SAFETY: Tauri returned this window's live NSWindow; we are on the main thread.
+        let w = unsafe { &*(ptr as *const NSWindow) };
+        if !w.isVisible() { return false; }
+        let f = w.frame();
+        let r = mac_logic::flip_rect(f.origin.x, f.origin.y, f.size.width, f.size.height, sc.primary_h);
+        !r.contains(x as f64 / sc.scale, y as f64 / sc.scale)
+    })
+}
+
 /// Re-fit the overlay and the desktop layer to the primary screen after a display change.
 pub fn refit_layers(app: &tauri::AppHandle) {
     use tauri::Manager;
@@ -318,3 +384,42 @@ pub fn refit_layers(app: &tauri::AppHandle) {
 
 /// The wallpaper id of the running desktop layer (the counterpart of desktop_wallpaper state).
 pub static DESKTOP_WALLPAPER: Mutex<Option<String>> = Mutex::new(None);
+
+// ── Lab diagnostics (lab/mac, run on a GitHub macOS runner) ──────────────────
+// Off unless the SKYPAW_LAB environment variable is set: then the readings below go to stderr,
+// and SKYPAW_LAB_ACTIONS (a JSON array of Quick Controls actions) is sent to the main window,
+// so the lab can turn snow on without clicking through the UI.
+
+pub fn lab() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("SKYPAW_LAB").is_some())
+}
+
+pub fn lab_dump(tag: &str) {
+    if !lab() { return; }
+    eprintln!("[lab] {tag} screens={:?}", screens());
+    eprintln!("[lab] {tag} ground_px={:?}", dock_rect_physical());
+    objc2::rc::autoreleasepool(|_| for w in window_list() { eprintln!("[lab] {tag} win {w:?}"); });
+}
+
+pub fn lab_start(app: tauri::AppHandle) {
+    if !lab() { return; }
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(6));
+        if let Ok(raw) = std::env::var("SKYPAW_LAB_ACTIONS") {
+            if let Ok(serde_json::Value::Array(list)) = serde_json::from_str::<serde_json::Value>(&raw) {
+                for a in list {
+                    eprintln!("[lab] action {a}");
+                    let _ = app.emit_to("main", "atmos://quick-action", a);
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            }
+        }
+        if std::env::var_os("SKYPAW_LAB_HIDE_MAIN").is_some() {
+            use tauri::Manager;
+            // As the main window's close button does (it hides the window, Skypaw keeps running).
+            if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); eprintln!("[lab] main window hidden"); }
+        }
+        loop { lab_dump("tick"); std::thread::sleep(Duration::from_secs(20)); }
+    });
+}

@@ -694,3 +694,18 @@ test('Rapier backend: thrown snowball collides, fragments and conserves mass', a
   assert.equal(ph.bodyCount, 0, 'no leak after a second round');
   ph.dispose();
 });
+
+test('a Mac Dock ground follows its rounded ends; a Windows taskbar stays square', () => {
+  const dock = createSurface(-1, 'taskbar', 400, 900, 700, 16);
+  assert.equal(dock.cornerR, 16);
+  assert.ok(dock.base[0] > 8, 'the first column sits lower, where the Dock curves away');
+  assert.ok(dock.base[dock.cols - 1] > 8, 'and the last');
+  assert.equal(dock.base[Math.floor(dock.cols / 2)], 0, 'the middle is the flat top');
+  const bar = createSurface(-1, 'taskbar', 0, 952, 1600, 0);
+  assert.ok(bar.base.every(b => b === 0), 'a square taskbar has a flat ledge');
+  const sim = new SnowSim();
+  sim.setTaskbar({ left: 400, top: 900, right: 1100, bottom: 982 }, 16);
+  assert.equal(sim.surfaces.get(-1)?.cornerR, 16);
+  sim.setTaskbar({ left: 380, top: 900, right: 1120, bottom: 982 }, 16);
+  assert.equal(sim.surfaces.get(-1)?.cornerR, 16, 'kept when the Dock grows');
+});

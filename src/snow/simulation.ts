@@ -247,15 +247,16 @@ export class SnowSim implements BallHost {
   }
 
   /** Taskbar rect in CSS px, or null. */
-  setTaskbar(rect: { left: number; top: number; right: number; bottom: number } | null): void {
+  /** `cornerR`: the ground's rounded ends (the Mac Dock; 0 for a Windows taskbar). */
+  setTaskbar(rect: { left: number; top: number; right: number; bottom: number } | null, cornerR = 0): void {
     this.taskbar = rect;
     const tb = this.surfaces.get(SURFACE_ID_TASKBAR);
     if (!rect) {
       if (tb) this.removeSurface(tb, true);
     } else if (!tb) {
-      this.addSurface(createSurface(SURFACE_ID_TASKBAR, 'taskbar', rect.left, rect.top, rect.right - rect.left, 0));
+      this.addSurface(createSurface(SURFACE_ID_TASKBAR, 'taskbar', rect.left, rect.top, rect.right - rect.left, cornerR));
     } else {
-      this.applySpills(tb, rect.left, rect.top, rect.right - rect.left, 0);
+      this.applySpills(tb, rect.left, rect.top, rect.right - rect.left, cornerR);
     }
     this.geometryDirty = true;
   }
