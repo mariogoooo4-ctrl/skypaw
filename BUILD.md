@@ -80,6 +80,14 @@ What the script does, in order:
 6. Copies the installers to `-OutDir` under their RC names and writes `SHA256SUMS.txt` and
    `build-manifest.txt`, which records the git commit, whether the tree was dirty, sizes and hashes.
 
+**Updater signing (optional).** `tauri.conf.json` has `bundle.createUpdaterArtifacts: true`, so a
+plain `npx tauri build` stops with "A public key has been found, but no private key" unless
+`TAURI_SIGNING_PRIVATE_KEY` is set (the key itself or the path of the key file, see RELEASING.md
+"Updates"). The script handles both cases: with the key it also writes the setup's updater
+signature (`…-setup.exe.sig`, copied to `-OutDir`); without it it builds with
+`--config src-tauri\tauri.no-updater.conf.json`, exactly as before. Do the same by hand:
+`npx tauri build --config src-tauri\tauri.no-updater.conf.json`.
+
 ### Manual equivalent
 
 ```powershell
@@ -88,7 +96,7 @@ $env:CARGO_TARGET_DIR = "D:\atmos-target"      # optional
 npx tsc --noEmit -p tsconfig.json
 npm test
 cd src-tauri; cargo test --lib; cd ..
-npx tauri build                                 # NSIS + MSI (bundle.targets)
+npx tauri build --config src-tauri\tauri.no-updater.conf.json   # NSIS + MSI; drop --config when TAURI_SIGNING_PRIVATE_KEY is set
 Get-FileHash "$env:CARGO_TARGET_DIR\release\bundle\nsis\ATMOS_1.0.0_x64-setup.exe" -Algorithm SHA256
 ```
 

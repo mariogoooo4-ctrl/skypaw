@@ -20,9 +20,10 @@ interface Props {
   empty?: ReactNode;
   children: ReactNode;
   accent?: string;
+  className?: string;
 }
 
-export default function LookRow({ title, badge, total, limit, expanded, onToggleExpanded, tools, empty, children, accent }: Props) {
+export default function LookRow({ title, badge, total, limit, expanded, onToggleExpanded, tools, empty, children, accent, className }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ start: true, end: true });
   const headId = useId();
@@ -48,7 +49,7 @@ export default function LookRow({ title, badge, total, limit, expanded, onToggle
   };
 
   return (
-    <section className={`look-row${expanded ? ' expanded' : ''}`} aria-labelledby={headId} style={accent ? { ['--row-accent' as string]: accent } : undefined}>
+    <section className={`look-row${expanded ? ' expanded' : ''}${className ? ` ${className}` : ''}`} aria-labelledby={headId} style={accent ? { ['--row-accent' as string]: accent } : undefined}>
       <header className="look-row-head">
         <h2 className="look-row-title" id={headId}>{title}</h2>
         {badge && <span className="look-row-badge">{badge}</span>}

@@ -40,6 +40,8 @@ export interface Wallpaper {
    * Built-in licence status: BUILT_IN_LICENCES (src/data/wallpaperLicences.ts).
    */
   placeholder?: boolean;
+  /** One of the user's own pictures or generated skies (My wallpapers, src/data/userWallpapers.ts). */
+  user?: boolean;
 }
 
 export interface WallpaperSource {
@@ -155,4 +157,17 @@ const withPreviews = (w: Wallpaper): Wallpaper => {
  * ATMOS original art, then legacy wallpapers and local-only imports (development builds only;
  * both are swapped for empty lists in public builds, see vite.config.ts).
  */
-export const wallpapers: Wallpaper[] = [...OWNER_WALLPAPERS, ...BUILT_IN.map(withPreviews), ...legacyWallpapers, ...localWallpapers];
+export const BUILT_IN_WALLPAPERS: readonly Wallpaper[] = [...OWNER_WALLPAPERS, ...BUILT_IN.map(withPreviews), ...legacyWallpapers, ...localWallpapers];
+
+/**
+ * Everything the library offers: the built-ins above, then the user's own wallpapers (My wallpapers).
+ * The list object is kept for the whole session and updated in place by setUserWallpaperEntries
+ * (src/data/userLibraryStore.ts, in every window), so lookups by id find the user's pictures too;
+ * React views re-render through useUserLibrary().
+ */
+export const wallpapers: Wallpaper[] = [...BUILT_IN_WALLPAPERS];
+
+/** Replace the user's entries at the end of `wallpapers` (built-ins are never touched). */
+export function setUserWallpaperEntries(list: readonly Wallpaper[]): void {
+  wallpapers.splice(BUILT_IN_WALLPAPERS.length, wallpapers.length - BUILT_IN_WALLPAPERS.length, ...list.filter(w => w.user && !BUILT_IN_WALLPAPERS.some(b => b.id === w.id)));
+}

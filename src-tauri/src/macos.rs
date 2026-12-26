@@ -160,7 +160,17 @@ fn dict_number(d: &CFDictionary<CFString, CFType>, key: &CFString) -> Option<f64
 /// On-screen windows of the current Space, front to back, without desktop elements
 /// (wallpaper, desktop icons, Skypaw's desktop layer).
 pub fn window_list() -> Vec<CgWindow> {
-    let opts = CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+    read_window_list(CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements)
+}
+
+/// Every window, on screen or not (other Spaces, minimized, hidden apps), without desktop
+/// elements. Heavier than the on-screen list: read only when a tracked window left the screen,
+/// and every few seconds while some are parked.
+pub fn window_list_all() -> Vec<CgWindow> {
+    read_window_list(CGWindowListOption::OptionAll | CGWindowListOption::ExcludeDesktopElements)
+}
+
+fn read_window_list(opts: CGWindowListOption) -> Vec<CgWindow> {
     let Some(arr) = CGWindowListCopyWindowInfo(opts, 0) else { return Vec::new() };
     // SAFETY: CGWindowListCopyWindowInfo returns an array of CFDictionary<CFString, CFType>.
     let arr: CFRetained<CFArray<CFDictionary<CFString, CFType>>> = unsafe { CFRetained::cast_unchecked(arr) };
@@ -200,6 +210,9 @@ const FAST_POLL: Duration = Duration::from_millis(50);
 const IDLE_POLL: Duration = Duration::from_millis(200);
 const FAST_FOR: Duration = Duration::from_secs(1);
 const SCREEN_REFRESH: Duration = Duration::from_secs(2);
+/// How often the full window list is re-read while windows are parked (to notice one that
+/// closed on another Space).
+const PARKED_REFRESH: Duration = Duration::from_secs(3);
 
 static TRACKER_GEN: AtomicU64 = AtomicU64::new(0);
 static TRACKING: AtomicBool = AtomicBool::new(false);
@@ -220,13 +233,37 @@ pub fn start_tracking(app: tauri::AppHandle) {
         let mut foreground = 0i64;
         let mut last_change = Instant::now();
         let mut last_screens = Instant::now();
+        // Windows that left the screen without closing (another Space, minimized): parked.
+        let mut parked: Vec<TrackedWindow> = Vec::new();
+        let mut last_full = Instant::now();
         while TRACKING.load(Ordering::Acquire) && TRACKER_GEN.load(Ordering::Acquire) == generation {
             if last_screens.elapsed() >= SCREEN_REFRESH { let _ = screens(); last_screens = Instant::now(); }
             let changed = objc2::rc::autoreleasepool(|_| {
                 let Some(sc) = cached_screens() else { return false };
                 let list = window_list();
                 foreground = mac_logic::foreground_window(&list, own, frontmost_pid(), foreground, sc.scale);
-                let next = mac_logic::tracked_windows(&list, own, foreground, sc.scale, &sc.screens);
+                let mut next = mac_logic::tracked_windows(&list, own, foreground, sc.scale, &sc.screens);
+                // Surface windows of the last poll (shown or parked) that are not on screen now.
+                let prev = TRACKED.lock().map(|g| g.clone()).unwrap_or_default();
+                let mut candidates: Vec<i64> = prev.iter()
+                    .filter(|w| !w.occluder_only && !next.iter().any(|n| n.hwnd == w.hwnd))
+                    .map(|w| w.hwnd).collect();
+                candidates.dedup();
+                // Nothing new left the screen (at most some parked windows came back): no full read.
+                let known = candidates.iter().all(|id| parked.iter().any(|p| p.hwnd == *id));
+                if candidates.is_empty() {
+                    parked.clear();
+                } else if !known || last_full.elapsed() >= PARKED_REFRESH {
+                    // Only now the heavier full list: something left the screen, or a periodic check.
+                    let all = window_list_all();
+                    parked = mac_logic::parked_windows(&all, &list, &candidates, own, sc.scale, &sc.screens, next.len() as i32);
+                    last_full = Instant::now();
+                } else {
+                    parked.retain(|p| candidates.contains(&p.hwnd));
+                    let base = next.len() as i32;
+                    for (i, p) in parked.iter_mut().enumerate() { p.z_order = base + i as i32; }
+                }
+                next.extend(parked.iter().cloned());
                 let mut g = match TRACKED.lock() { Ok(g) => g, Err(_) => return false };
                 if *g == next { return false; }
                 *g = next;
@@ -249,7 +286,8 @@ pub fn stop_tracking() {
     if let Ok(mut g) = TRACKED.lock() { g.clear(); }
 }
 
-/// The last tracked list, front to back (get_tracked_windows).
+/// The last tracked list, front to back (get_tracked_windows), then the parked windows
+/// (`parked: true`).
 pub fn get_all_windows() -> Vec<TrackedWindow> {
     TRACKED.lock().map(|g| g.clone()).unwrap_or_default()
 }

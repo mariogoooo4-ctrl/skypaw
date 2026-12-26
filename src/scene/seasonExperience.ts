@@ -21,6 +21,7 @@ import type { EffectsState } from '../data/effectsState.ts';
 import { applyScenePreset } from './enforce.ts';
 import { SCENE_PROFILES, profileForWallpaper, sceneInProfile, type SceneProfile, type ScenePreset } from './profiles.ts';
 import { selectScene, type SceneSelection } from './sceneState.ts';
+import { runtimeWallpaperSeason } from './wallpaperProfiles.ts';
 
 export const SEASON_KEYS = ['winter', 'spring', 'summer', 'autumn'] as const;
 export type SeasonKey = typeof SEASON_KEYS[number];
@@ -103,6 +104,9 @@ export function persistSeasonState(st: SeasonState, s: KV | null = store()): voi
 /** Season of a wallpaper (from its scene profile); null for non-seasonal wallpapers (city rain, coast). */
 export function seasonOfWallpaper(wallpaperId: string | null | undefined): SeasonKey | null {
   if (!wallpaperId) return null;
+  // The user's own wallpapers keep the season they chose (even with no effects).
+  const own = runtimeWallpaperSeason(wallpaperId);
+  if (own !== undefined) return own;
   const s = profileForWallpaper(wallpaperId).season;
   return isSeasonKey(s) ? s : null;
 }

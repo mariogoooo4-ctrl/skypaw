@@ -1,0 +1,93 @@
+name: Lock screen lab
+# Checks Settings › Lock screen (src-tauri/src/lock_screen.rs) on real GitHub machines:
+# apply a generated picture, read back what the system reports, apply a second one,
+# restore the original, read back again. See lab/lockscreen/README.md.
+# Copy to .github/workflows/ in the public repo; runs on a push to the lockscreen-lab branch
+# or by hand (workflow_dispatch). The runners are throwaway: their lock screen may change.
+on:
+  workflow_dispatch:
+  push:
+    branches: [lockscreen-lab]
+permissions:
+  contents: write   # results are pushed to lockscreen-lab-results-<runner> (artifacts need a sign-in to download)
+jobs:
+  lab:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          key: lockscreen-${{ matrix.runner }}
+      # tauri::generate_context! needs the built frontend (dist/) to compile the crate.
+      - run: npm ci
+      - name: Build the frontend
+        env:
+          ATMOS_PUBLIC_BUILD: '1'
+        run: npm run build
+      - name: Unit tests (pure logic)
+        working-directory: src-tauri
+        run: cargo test --lib lock_screen
+      - name: Build the lab
+        working-directory: src-tauri
+        run: cargo build --example lockscreen_lab
+      - name: Lab (apply 1, apply 2, restore)
+        working-directory: src-tauri
+        env:
+          SKYPAW_LOCKSCREEN_LAB: '1'
+        run: |
+          set -o pipefail
+          OUT="$GITHUB_WORKSPACE/lab-out"; mkdir -p "$OUT"
+          DIR="$RUNNER_TEMP/skypaw-lab"
+          LAB=target/debug/examples/lockscreen_lab
+          second_opinion() {   # what the system says, read by a different tool than Skypaw
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              powershell -NoProfile -Command "[void][Windows.System.UserProfile.LockScreen,Windows.System.UserProfile,ContentType=WindowsRuntime]; 'PowerShell OriginalImageFile=' + [Windows.System.UserProfile.LockScreen]::OriginalImageFile.AbsoluteUri" || true
+            else
+              osascript -e 'tell application "System Events" to get picture of every desktop' || true
+            fi
+          }
+          {
+            set +e   # run every step and report; the last line decides the job's result
+            echo "== system"; uname -a
+            if [ "$RUNNER_OS" = "macOS" ]; then sw_vers; else powershell -NoProfile -Command "[Environment]::OSVersion.VersionString; (Get-CimInstance Win32_OperatingSystem).Caption"; fi
+            echo "== before"; $LAB readback; second_opinion
+            echo "== apply 1"; $LAB apply "$DIR" 1; A1=$?; second_opinion
+            if [ "$RUNNER_OS" = "macOS" ]; then screencapture -x -t jpg "$OUT/after-apply-1.jpg" || true; fi
+            echo "== apply 2"; $LAB apply "$DIR" 2; A2=$?; second_opinion
+            if [ "$RUNNER_OS" = "macOS" ]; then screencapture -x -t jpg "$OUT/after-apply-2.jpg" || true; fi
+            echo "== restore"; $LAB restore "$DIR"; R=$?; second_opinion
+            echo "== results apply1=$A1 apply2=$A2 restore=$R"
+            [ $A1 -eq 0 ] && [ $A2 -eq 0 ] && [ $R -eq 0 ]
+          } 2>&1 | tee "$OUT/lockscreen-${{ matrix.runner }}.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lockscreen-lab-${{ matrix.runner }}
+          path: lab-out/
+          if-no-files-found: warn
+      - name: Publish the results to a branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p lab-out && cd lab-out
+          echo "${{ github.sha }} ${{ job.status }}" > status.txt
+          git init -q && git checkout -q -b r
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com add -A
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "lock screen lab ${{ matrix.runner }} ${{ github.run_number }}"
+          for i in 1 2 3; do git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" r:lockscreen-lab-results-${{ matrix.runner }}-${{ github.run_number }} && break; sleep 15; done

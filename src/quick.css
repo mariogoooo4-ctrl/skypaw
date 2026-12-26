@@ -264,3 +264,14 @@ html.quick-mode, body.quick-mode, html.quick-mode #root {
 .qc3-open:hover { background: rgba(255, 255, 255, 0.06); color: #c3d3ff; }
 @media (prefers-reduced-motion: reduce) { .qc3 * { transition: none; } }
 @media (forced-colors: active) { .qc3 .qc3-amount button.on, .qc3-play.on, .qc3-seasons button.on { outline: 2px solid Highlight; } }
+/* My wallpapers / favourites: the heart for the wallpaper on the desktop (sent to the main window). */
+.qc3-wp-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.qc3-fav {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(255, 92, 122, 0.5); background: rgba(255, 255, 255, 0.04); color: #ff5c7a; cursor: pointer; transition: background 120ms ease;
+}
+.qc3-fav:hover { background: rgba(255, 92, 122, 0.16); }
+.qc3-fav.on { background: #ff5c7a; border-color: #ff5c7a; color: #fff; }
+.qc3-fav:focus-visible { outline: 2px solid #ff5c7a; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .qc3-fav { transition: none; } }
+@media (forced-colors: active) { .qc3-fav.on { outline: 2px solid Highlight; } }

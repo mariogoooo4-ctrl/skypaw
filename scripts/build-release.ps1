@@ -33,6 +33,13 @@
 .PARAMETER SkipChecks
   Skip tsc / npm test / cargo test before the build.
 
+.NOTES
+  In-app updates: with TAURI_SIGNING_PRIVATE_KEY set (the key itself, or the path of the key
+  file, e.g. %USERPROFILE%\.tauri\skypaw-updater.key) the setup is also signed for the
+  updater and <setup>.exe.sig is written next to it (bundle.createUpdaterArtifacts). Without it
+  the build runs with src-tauri\tauri.no-updater.conf.json: same installers, no .sig, as before.
+  The key is never printed.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -CargoTargetDir D:\atmos-target
 #>
@@ -90,7 +97,10 @@ if (-not $AllowToolDownload) {
     if (-not (Test-Path (Join-Path $env:LOCALAPPDATA "tauri\$t"))) { Fail "bundler tool not cached: %LOCALAPPDATA%\tauri\$t (re-run with -AllowToolDownload on a machine allowed to download)" }
   }
 }
-Write-Host "ATMOS_PUBLIC_BUILD=1  CARGO_TARGET_DIR=$target  offline=$(-not $AllowToolDownload)"
+# Updater signing (see .NOTES): only whether a key is present is logged, never the key.
+$signUpdates = -not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)
+if (-not $signUpdates) { Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue }
+Write-Host "ATMOS_PUBLIC_BUILD=1  CARGO_TARGET_DIR=$target  offline=$(-not $AllowToolDownload)  updater-signing=$signUpdates"
 Write-Host "node $(node --version) | $(cargo --version) | $(rustc --version) | tauri-cli $(& node_modules\.bin\tauri.cmd --version)"
 
 # ── 3. Checks ────────────────────────────────────────────────────────────────
@@ -103,7 +113,9 @@ if (-not $SkipChecks) {
 # ── 4. Build ─────────────────────────────────────────────────────────────────
 Step "tauri build (public frontend, NSIS + MSI)"
 $sw = [Diagnostics.Stopwatch]::StartNew()
-Run "npx.cmd" @("tauri", "build")
+$tauriArgs = @("tauri", "build")
+if (-not $signUpdates) { $tauriArgs += @("--config", "src-tauri\tauri.no-updater.conf.json") }
+Run "npx.cmd" $tauriArgs
 Write-Host ("build time {0:n1} min" -f $sw.Elapsed.TotalMinutes)
 
 # ── 5. Public-build content check ────────────────────────────────────────────
@@ -164,6 +176,13 @@ $copies = @(
   @{ Src = $nsis; Name = "${product}_${suffix}_x64-setup.exe" },
   @{ Src = $msi;  Name = "${product}_${suffix}_x64_en-US.msi" }
 )
+if ($signUpdates) {
+  # The updater signature of the setup (its content is the same whatever the file is called).
+  if (-not (Test-Path "$nsis.sig")) { Fail "updater signing was on but $nsis.sig is missing" }
+  $copies += @{ Src = "$nsis.sig"; Name = "${product}_${suffix}_x64-setup.exe.sig" }
+} elseif (Test-Path "$nsis.sig") {
+  Remove-Item "$nsis.sig" -Force   # left by an earlier signed build: it does not belong to this setup
+}
 $sums = @(); $manifest = @("ATMOS $suffix build manifest", "built $(Get-Date -Format o) on $env:COMPUTERNAME", "git $(git rev-parse HEAD) dirty=$([bool](git status --porcelain))", "ATMOS_PUBLIC_BUILD=1", "")
 foreach ($c in $copies) {
   $dst = Join-Path $OutDir $c.Name

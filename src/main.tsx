@@ -4,6 +4,11 @@ import App from "./App";
 import DesktopView from "./pages/DesktopView";
 import OverlayView from "./pages/OverlayView";
 import QuickControlsView from "./pages/QuickControlsView";
+import { initUserLibrary } from "./data/userLibraryStore";
+
+// My wallpapers (the user's own pictures) are part of the library in every window: load them
+// before the first render, then follow changes made by the main window (storage events).
+initUserLibrary();
 
 // Detect which Tauri window we are running in.
 const tauriInternals = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as

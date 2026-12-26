@@ -1,10 +1,14 @@
 /**
  * LookCard (RC8, design/UX_SIMPLIFY.md §4.1) — a wallpaper with its look, as one big picture.
  *
- *   click            puts it on the desktop with its look (the window shows an Undo toast)
+ *   click            puts it on the desktop with its look at once (the window shows an Undo toast)
  *   hover / focus    after 600 ms the picture plays its effect (none with reduced motion);
- *                    ♥ and ⓘ (details) appear
- *   ⋯ / right-click  Details, favourite, Add to collection, Remove from this collection
+ *                    ⓘ (details) and ⋯ appear
+ *   ♥                always visible: outlined, or filled red for a favourite
+ *   ⋯ / right-click  Details, favourite, Add to collection, Remove from this collection, and for
+ *                    the user's own pictures Edit, Move earlier / later, Delete
+ *   ← / →            move to the neighbouring card; F toggles the favourite (Browse's keys)
+ *   drag             reorders My wallpapers and collections (when the sort is Recommended)
  *
  * The picture button covers the card; ♥, ⓘ and ⋯ are separate buttons above it (no
  * nested controls). The wallpaper on the desktop has an accent ring and an "On now" badge.
@@ -20,6 +24,9 @@ import PopMenu, { type MenuEntry, type PopMenuHandle } from './PopMenu';
 import WallpaperImage from './WallpaperImage';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 
+/** Drag data type for reordering cards (never mistaken for files dropped from outside). */
+export const CARD_DRAG_TYPE = 'application/x-skypaw-card';
+
 export interface LookCardProps {
   wallpaper: Wallpaper;
   /** Effects of the look the card starts (icons in the corner, hover preview). */
@@ -30,15 +37,19 @@ export interface LookCardProps {
   onToggleFavorite: (id: string) => void;
   current?: boolean;
   applying?: boolean;
-  /** Extra menu entries (Add to collection…, Remove from this collection). */
+  /** Extra menu entries (Add to collection…, Remove from this collection, Edit, Move, Delete). */
   menu?: MenuEntry[];
+  /** Drag to reorder: the row's group and this card's place in it. */
+  reorder?: { group: string; index: number; onDrop: (id: string, toIndex: number) => void };
 }
 
 const HOVER_DELAY = 600;
+let dragging: { group: string; id: string } | null = null;
 
-function LookCard({ wallpaper: w, effects, onApply, onDetails, isFavorite, onToggleFavorite, current = false, applying = false, menu = [] }: LookCardProps) {
+function LookCard({ wallpaper: w, effects, onApply, onDetails, isFavorite, onToggleFavorite, current = false, applying = false, menu = [], reorder }: LookCardProps) {
   const reduce = useReducedMotion();
   const [preview, setPreview] = useState(false);
+  const [dropSide, setDropSide] = useState<'before' | 'after' | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const menuRef = useRef<PopMenuHandle>(null);
   const start = () => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setPreview(true), HOVER_DELAY); };
@@ -52,10 +63,39 @@ function LookCard({ wallpaper: w, effects, onApply, onDetails, isFavorite, onTog
     ...menu,
   ];
 
+  const sameGroup = () => !!reorder && dragging?.group === reorder.group;
+  const drag = reorder ? {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      dragging = { group: reorder.group, id: w.id };
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData(CARD_DRAG_TYPE, w.id);
+      stop();
+    },
+    onDragEnd: () => { dragging = null; setDropSide(null); },
+    onDragOver: (e: React.DragEvent) => {
+      if (!sameGroup() || dragging?.id === w.id) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const r = e.currentTarget.getBoundingClientRect();
+      setDropSide(e.clientX < r.left + r.width / 2 ? 'before' : 'after');
+    },
+    onDragLeave: () => setDropSide(null),
+    onDrop: (e: React.DragEvent) => {
+      if (!sameGroup() || !dragging) return;
+      e.preventDefault();
+      const from = dragging;
+      dragging = null;
+      const side = dropSide;
+      setDropSide(null);
+      if (from.id !== w.id) reorder.onDrop(from.id, reorder.index + (side === 'after' ? 1 : 0));
+    },
+  } : {};
+
   return (
-    <div className={`look-card${current ? ' current' : ''}${applying ? ' applying' : ''}`}
+    <div className={`look-card${current ? ' current' : ''}${applying ? ' applying' : ''}${dropSide ? ` drop-${dropSide}` : ''}`}
       onMouseEnter={start} onMouseLeave={stop} onFocus={start} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) stop(); }}
-      onContextMenu={e => { e.preventDefault(); menuRef.current?.open(); }}>
+      onContextMenu={e => { e.preventDefault(); menuRef.current?.open(); }} data-card-id={w.id} {...drag}>
       <div className="look-media">
         <WallpaperImage src={thumbOf(w)} fallback={w.gradient} className="look-img" pixel={w.type === 'pixel-art'} />
         {preview && !reduce && effects.length > 0 && (
@@ -64,6 +104,7 @@ function LookCard({ wallpaper: w, effects, onApply, onDetails, isFavorite, onTog
           </span>
         )}
         {current && <span className="look-now"><IconCheck size={12} /> On now</span>}
+        {!current && w.user && <span className="look-mine">Mine</span>}
         {applying && <span className="look-spinner" role="status">Putting it on…</span>}
         {effects.length > 0 && (
           <span className="look-fx" aria-hidden>
@@ -72,20 +113,20 @@ function LookCard({ wallpaper: w, effects, onApply, onDetails, isFavorite, onTog
         )}
       </div>
       <button className="look-open" onClick={() => onApply(w.id)} data-wallpaper-id={w.id}
-        aria-label={`${w.title}${names ? `, ${names}` : ''}${current ? ', on your desktop now' : ''}. Put on desktop`}>
+        aria-label={`${w.title}${names ? `, ${names}` : ''}${current ? ', on your desktop now' : ''}${isFavorite ? ', favorite' : ''}. Put on desktop`}>
         <span className="look-title">{w.title}</span>
       </button>
       <span className="look-tools">
-        <button className={`look-tool${isFavorite ? ' fav' : ''}`} onClick={() => onToggleFavorite(w.id)} aria-pressed={isFavorite}
-          aria-label={isFavorite ? `Remove ${w.title} from favorites` : `Add ${w.title} to favorites`} title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}>
-          {isFavorite ? <IconHeartFilled size={14} /> : <IconHeart size={14} />}
-        </button>
         <button className="look-tool" onClick={() => onDetails(w.id)} aria-label={`Details of ${w.title}`} title="Details">
           <IconInfo size={15} />
         </button>
         <PopMenu ref={menuRef} label={`More for ${w.title}`} entries={entries} className="look-more">
           <IconMore size={16} />
         </PopMenu>
+        <button className={`look-tool look-heart${isFavorite ? ' fav' : ''}`} onClick={() => onToggleFavorite(w.id)} aria-pressed={isFavorite}
+          aria-label={isFavorite ? `Remove ${w.title} from favorites` : `Add ${w.title} to favorites`} title={isFavorite ? 'Remove from favorites (F)' : 'Add to favorites (F)'}>
+          {isFavorite ? <IconHeartFilled size={15} /> : <IconHeart size={15} />}
+        </button>
       </span>
     </div>
   );

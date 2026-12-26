@@ -4,6 +4,10 @@
 #   Skypaw-Mac.dmg     macOS disk image, one universal app (Apple silicon + Intel), ad-hoc signed
 #   SHA256SUMS.txt     hashes of both
 #
+# With the repository secret TAURI_SIGNING_PRIVATE_KEY the builds are also signed for the in-app
+# updater and the release gets Skypaw-Mac.app.tar.gz and latest.json (what installed apps read);
+# without it the release is as above and apps find no update.
+#
 # Runs on a pushed tag v* (must match the app version, e.g. v1.0.0) or by hand
 # (Actions > Release > Run workflow; without "publish" it is a dry run). See RELEASING.md.
 
@@ -66,6 +70,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
+      - name: Updater manifest tests (scripts/updater_manifest.py)
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
   windows:
     name: Windows setup
@@ -86,8 +92,13 @@ jobs:
       - run: npm ci
       # The local release script: version checks, tsc, npm test, cargo test, tauri build
       # (NSIS + MSI) and the public-build wallpaper checks (BUILD.md §2).
+      # The updater key (repository secret, optional) is only handed to this step. Without it the
+      # script builds with src-tauri/tauri.no-updater.conf.json: no .sig, the release as before.
       - name: Build (scripts/build-release.ps1)
         shell: powershell
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           & .\scripts\build-release.ps1 -AllowToolDownload -RcLabel ''
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -99,10 +110,14 @@ jobs:
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item $setup.FullName out/Skypaw-Setup.exe
           Get-FileHash out/Skypaw-Setup.exe -Algorithm SHA256 | Format-List
+          # Updater signature of the same bytes (signed builds only).
+          if (Test-Path "$($setup.FullName).sig") { Copy-Item "$($setup.FullName).sig" out/Skypaw-Setup.exe.sig; "updater signature: yes" } else { "updater signature: no (TAURI_SIGNING_PRIVATE_KEY not set)" }
       - uses: actions/upload-artifact@v4
         with:
           name: skypaw-windows
-          path: out/Skypaw-Setup.exe
+          path: |
+            out/Skypaw-Setup.exe
+            out/Skypaw-Setup.exe.sig
           if-no-files-found: error
           retention-days: 14
 
@@ -134,8 +149,21 @@ jobs:
       - run: npm ci
       # tsc and the unit tests run in the (cheaper) Windows job; `tauri build` type-checks the
       # frontend again (npm run build = tsc && vite build).
+      # With the updater key (optional secret) the bundler also writes Skypaw.app.tar.gz + .sig.
       - name: Build Skypaw.app and the disk image
-        run: npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            unset TAURI_SIGNING_PRIVATE_KEY
+            echo "updater signing: off (secret TAURI_SIGNING_PRIVATE_KEY not set)"
+            npm run tauri build -- --target universal-apple-darwin --bundles app,dmg --config src-tauri/tauri.no-updater.conf.json
+          else
+            echo "updater signing: on"
+            npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+          fi
       - name: Public-build wallpaper checks
         shell: pwsh
         run: ./scripts/check-public-build.ps1 -Binary src-tauri/target/universal-apple-darwin/release/atmos
@@ -150,10 +178,22 @@ jobs:
           mkdir -p out
           cp "$dmg" out/Skypaw-Mac.dmg
           shasum -a 256 out/Skypaw-Mac.dmg
+          # Updater archive of the same app + its signature (signed builds only).
+          if [ -f "$bundle/macos/Skypaw.app.tar.gz.sig" ]; then
+            cp "$bundle/macos/Skypaw.app.tar.gz" out/Skypaw-Mac.app.tar.gz
+            cp "$bundle/macos/Skypaw.app.tar.gz.sig" out/Skypaw-Mac.app.tar.gz.sig
+            tar -tzf out/Skypaw-Mac.app.tar.gz > /dev/null
+            shasum -a 256 out/Skypaw-Mac.app.tar.gz
+          else
+            echo "updater archive: no (TAURI_SIGNING_PRIVATE_KEY not set)"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: skypaw-macos-${{ matrix.runner }}
-          path: out/Skypaw-Mac.dmg
+          path: |
+            out/Skypaw-Mac.dmg
+            out/Skypaw-Mac.app.tar.gz
+            out/Skypaw-Mac.app.tar.gz.sig
           if-no-files-found: error
           retention-days: 14
 
@@ -170,7 +210,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/publish-release.sh
+          sparse-checkout: |
+            scripts/publish-release.sh
+            scripts/updater_manifest.py
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
@@ -196,7 +238,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts/publish-release.sh
+          sparse-checkout: |
+            scripts/publish-release.sh
+            scripts/updater_manifest.py
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
@@ -209,7 +253,14 @@ jobs:
           if [ -z "$dmg" ]; then echo "::warning::no Mac runner finished this time; re-run the failed jobs to add the Mac disk image"; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "using $dmg"
           cp "$dmg" out/Skypaw-Mac.dmg
-          if [ -f art/skypaw-windows/Skypaw-Setup.exe ]; then cp art/skypaw-windows/Skypaw-Setup.exe out/; fi
+          # The updater archive and signature from the SAME runner as the disk image.
+          macdir=$(dirname "$dmg")
+          for f in Skypaw-Mac.app.tar.gz Skypaw-Mac.app.tar.gz.sig; do
+            if [ -f "$macdir/$f" ]; then cp "$macdir/$f" out/; fi
+          done
+          for f in Skypaw-Setup.exe Skypaw-Setup.exe.sig; do
+            if [ -f "art/skypaw-windows/$f" ]; then cp "art/skypaw-windows/$f" out/; fi
+          done
           echo "found=true" >> "$GITHUB_OUTPUT"
       - name: Create or update the release
         if: steps.pick.outputs.found == 'true'

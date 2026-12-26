@@ -23,7 +23,7 @@ import {
   OverlayConfigEnvelope, EffectsStatePayload, SnowPlayModePayload, AppSettingsSnapshot,
   useTauriEvent,
 } from '../data/overlaySync';
-import { useWindowTracker } from '../hooks/useWindowTracker';
+import { useWindowTrackerState } from '../hooks/useWindowTracker';
 import { useOcclusionEngine } from '../hooks/useOcclusionEngine';
 import SnowCanvas     from '../components/SnowCanvas';
 import RainCanvas     from '../components/RainCanvas';
@@ -89,7 +89,9 @@ export default function OverlayView() {
     return () => { disposed = true; };
   }, []);
 
-  const trackedWindows  = useWindowTracker();
+  // Parked windows (other virtual desktop / Space) are not in trackedWindows: only their ids,
+  // so the snow keeps them for their return. Nothing else sees them.
+  const { windows: trackedWindows, parked: parkedIds } = useWindowTrackerState();
   const occludedWindows = useOcclusionEngine(trackedWindows);
 
   // Taskbar position (refreshed every 5 s; the value only changes when the taskbar moved).
@@ -239,6 +241,7 @@ export default function OverlayView() {
         clearSignal={e.snow?.clearSignal ?? 0}
         trackedWindows={occludedWindows}
         allWindows={trackedWindows}
+        parkedIds={parkedIds}
         taskbarRect={taskbarRect}
         cursorPlay={e.snow?.snowCursorPlay ?? true}
         snowPlayMode={snowPlayMode}

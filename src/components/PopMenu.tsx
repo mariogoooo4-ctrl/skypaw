@@ -3,7 +3,7 @@
  * actions. Arrow keys move between items, Esc closes it and returns focus to the button,
  * a click outside or Tab closes it. Can also be opened from a right-click (openAt).
  */
-import { useEffect, useId, useImperativeHandle, useRef, useState, forwardRef, type ReactNode } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, forwardRef, type CSSProperties, type ReactNode } from 'react';
 
 export type MenuEntry =
   | { kind?: 'item'; label: string; onSelect: () => void; icon?: ReactNode; danger?: boolean; disabled?: boolean }
@@ -26,16 +26,47 @@ const PopMenu = forwardRef<PopMenuHandle, Props>(function PopMenu({ label, entri
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  // Placed against the window (fixed), so a card's menu is never clipped by its scrolling row;
+  // it opens upwards when there is more room above, and scrolls when it is taller than the room.
+  const [place, setPlace] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !button.current) { setPlace(null); return; }
+    const r = button.current.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight, gap = 6, edge = 8;
+    // Stay above a bar fixed at the bottom of the window (Now showing in the main window).
+    const floor = Math.min(vh, document.querySelector('.nowbar')?.getBoundingClientRect().top ?? vh);
+    const below = floor - r.bottom - gap - edge, above = r.top - gap - edge;
+    // The menu is in the page, hidden, until placed: its natural height decides the side.
+    const h = root.current?.querySelector<HTMLElement>('.pop-menu')?.scrollHeight ?? 260;
+    const up = h > below && above > below;
+    setPlace({
+      position: 'fixed', maxHeight: Math.max(120, up ? above : below), overflowY: 'auto',
+      ...(up ? { bottom: vh - r.top + gap, top: 'auto' } : { top: r.bottom + gap }),
+      ...(align === 'right' ? { right: Math.max(edge, vw - r.right), left: 'auto' } : { left: Math.max(edge, r.left), right: 'auto' }),
+    });
+  }, [open, align]);
 
   useImperativeHandle(ref, () => ({ open: () => setOpen(true) }), []);
 
+  const placed = !!place;
+  useEffect(() => {
+    if (open && placed) root.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
+  }, [open, placed]);
+
   useEffect(() => {
     if (!open) return;
-    const first = root.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])');
-    first?.focus();
     const onDown = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    // A fixed menu would stay behind when the page or a row scrolls: close it instead.
+    const onScroll = (e: Event) => { if (!(e.target instanceof Node && root.current?.contains(e.target))) setOpen(false); };
+    const onResize = () => setOpen(false);
     window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
   }, [open]);
 
   const onMenuKey = (e: React.KeyboardEvent) => {
@@ -56,7 +87,7 @@ const PopMenu = forwardRef<PopMenuHandle, Props>(function PopMenu({ label, entri
         {children}
       </button>
       {open && (
-        <div className={`pop-menu ${align}`} role="menu" id={menuId} aria-label={label} onKeyDown={onMenuKey}>
+        <div className={`pop-menu ${align}`} role="menu" id={menuId} aria-label={label} onKeyDown={onMenuKey} style={place ?? { visibility: 'hidden' }}>
           {entries.map((en, i) => en.kind === 'separator' ? <div key={i} className="pop-sep" role="separator" />
             : en.kind === 'label' ? <div key={i} className="pop-label" role="presentation">{en.label}</div>
             : (

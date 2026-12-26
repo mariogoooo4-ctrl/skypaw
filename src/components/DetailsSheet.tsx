@@ -14,7 +14,7 @@ import { sceneEffectKeys } from '../scene/profiles';
 import { seasonOfWallpaper } from '../scene/seasonExperience';
 import { cleanMixName } from '../data/mixes';
 import { EFFECT_ICON } from './seasonUi';
-import { IconAlert, IconCheck, IconHeart, IconHeartFilled, IconPlus } from './Icons';
+import { IconAlert, IconCheck, IconHeart, IconHeartFilled, IconPencil, IconPlus, IconTrash } from './Icons';
 import PopMenu, { type MenuEntry } from './PopMenu';
 import Sheet from './Sheet';
 import WallpaperImage from './WallpaperImage';
@@ -33,6 +33,9 @@ interface Props {
   onClose: () => void;
   /** Open with the "New collection" field ready. */
   startNewCollection?: boolean;
+  /** The user's own pictures: edit in the creator, delete (with Undo). */
+  onEdit?: () => void;
+  onDelete?: () => void;
 }
 
 const LICENCE_TEXT: Record<string, string> = {
@@ -40,14 +43,14 @@ const LICENCE_TEXT: Record<string, string> = {
   unknown: 'Unknown source (development builds only)', 'unverified-third-party': 'Licence unverified (local only)', 'ai-generated-unconfirmed': 'AI-generated, rights unconfirmed (local only)',
 };
 
-export default function DetailsSheet({ wallpaper: w, looks, activeLookId, onDesktop, applying, library, onApply, onNewCollection, onOpen, onClose, startNewCollection = false }: Props) {
+export default function DetailsSheet({ wallpaper: w, looks, activeLookId, onDesktop, applying, library, onApply, onNewCollection, onOpen, onClose, startNewCollection = false, onEdit, onDelete }: Props) {
   const titleId = useId();
   const [newName, setNewName] = useState<string | null>(startNewCollection ? '' : null);
   const isFav = library.favorites.includes(w.id);
   const season = seasonOfWallpaper(w.id);
   const style = styleOf(w);
   const licence = BUILT_IN_LICENCES[w.id];
-  const licenceText = licence ? LICENCE_TEXT[licence.status] : w.source ? `${w.source.origin}${w.source.license !== 'verified' ? ' · licence unverified' : ''}${w.source.localOnly ? ' · local only' : ''}` : null;
+  const licenceText = w.user ? 'Your own picture, stored only on this computer' : licence ? LICENCE_TEXT[licence.status] : w.source ? `${w.source.origin}${w.source.license !== 'verified' ? ' · licence unverified' : ''}${w.source.localOnly ? ' · local only' : ''}` : null;
   const inCollections = library.collections.filter(c => c.wallpaperIds.includes(w.id));
   const like = (() => {
     const same = wallpapers.filter(x => x.id !== w.id && seasonOfWallpaper(x.id) === season && !!thumbOf(x));
@@ -87,6 +90,13 @@ export default function DetailsSheet({ wallpaper: w, looks, activeLookId, onDesk
           <IconPlus size={14} /> Add to collection
         </PopMenu>
       </div>
+
+      {(onEdit || onDelete) && (
+        <div className="details-own">
+          {onEdit && <button className="btn-secondary" onClick={onEdit}><IconPencil size={14} /> Edit picture, effects and name</button>}
+          {onDelete && <button className="btn-ghost details-delete" onClick={onDelete} disabled={onDesktop} title={onDesktop ? 'Put another look on first' : undefined}><IconTrash size={14} /> Delete</button>}
+        </div>
+      )}
 
       {newName !== null && (
         <form className="details-newcol" onSubmit={e => { e.preventDefault(); const n = cleanMixName(newName, ''); if (n) { onNewCollection(n, w.id); setNewName(null); } }}>

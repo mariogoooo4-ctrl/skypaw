@@ -36,6 +36,11 @@ export interface SnowParams {
   trackedWindows?: OccludedWindow[];
   /** Every tracked window incl. ATMOS occluders (hides the ground behind them). */
   allWindows?: TrackedWindow[];
+  /**
+   * Windows hidden by a virtual desktop / Space switch (not closed): their snow is parked
+   * and comes back with them instead of falling off.
+   */
+  parkedIds?: readonly number[];
   /** [left, top, right, bottom] in physical pixels from get_taskbar_rect */
   taskbarRect?: [number, number, number, number] | null;
   /**
@@ -60,7 +65,7 @@ function drawOrder(a: SnowSurface, b: SnowSurface): number {
 export default function SnowCanvas({
   enabled, intensity, speed, windStrength, windDirection,
   accumulation, meltingEnabled, snowflakeSize, snowDepth, icicleFrequency,
-  clearSignal, trackedWindows, allWindows, taskbarRect = null, cursorPlay = false, snowPlayMode = false, snowPlaySettings,
+  clearSignal, trackedWindows, allWindows, parkedIds, taskbarRect = null, cursorPlay = false, snowPlayMode = false, snowPlaySettings,
   diagnostics = false, suspendRegions,
 }: SnowParams) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -121,8 +126,8 @@ export default function SnowCanvas({
     const blockers: VisibleRect[] = (allWindows ?? trackedWindows ?? []).filter(w => !w.isMinimized).map(w => ({
       x: w.left / dpr, y: w.top / dpr, w: (w.right - w.left) / dpr, h: (w.bottom - w.top) / dpr,
     }));
-    sim.syncWindows(wins, blockers, performance.now() / 1000);
-  }, [sim, trackedWindows, allWindows]);
+    sim.syncWindows(wins, blockers, performance.now() / 1000, parkedIds);
+  }, [sim, trackedWindows, allWindows, parkedIds]);
 
   useEffect(() => {
     if (!taskbarRect) { sim.setTaskbar(null); return; }
