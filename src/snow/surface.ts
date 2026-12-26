@@ -195,6 +195,7 @@ export function buildCaps(s: SnowSurface, maxH: number, wind: number): void {
     }
     s.cap[i + s.ov] = cap;
   }
+  if (hasFreeEnds(s)) taperEnds(s, maxH);
   if (s.ov > 0) {
     const capL = s.cap[s.ov], capR = s.cap[s.ov + s.inner - 1];
     const drop = STABLE_SLOPE * 1.2;
@@ -202,6 +203,50 @@ export function buildCaps(s: SnowSurface, maxH: number, wind: number): void {
       s.cap[s.ov - k] = Math.max(capL * 0.3, capL - k * drop);
       s.cap[s.ov + s.inner - 1 + k] = Math.max(capR * 0.3, capR - k * drop);
     }
+  }
+}
+
+/**
+ * A surface whose ends stand free in the open: the Mac Dock (a taskbar with rounded ends,
+ * shorter than the screen). The Windows taskbar runs edge to edge, and window ledges have
+ * their own cornices, so neither tapers.
+ */
+export function hasFreeEnds(s: SnowSurface): boolean {
+  return s.kind === 'taskbar' && s.cornerR > 0;
+}
+
+/** Height (px) of the small rounded tip a free-standing drift finishes in. */
+export const END_TIP = 2.5;
+
+/**
+ * Length (columns) over which a free end rises from its tip to the full drift: as short as
+ * snow can hold (the ramp's steepest part stays within the mound share of the angle of
+ * repose, so relaxation never fights it), at most 30 % of the ledge from each end.
+ */
+export function endTaperCols(s: SnowSurface, maxH: number): number {
+  const need = Math.ceil((1.5 * Math.max(0, maxH - END_TIP)) / MOUND_SLOPE);
+  return Math.max(3, Math.min(need, Math.floor(s.inner * 0.3)));
+}
+
+/**
+ * Free ends, the way snow ends on a real ledge: the full drift rolls over a soft shoulder,
+ * thins out along a gentle slope and finishes in a small rounded tip at the very edge, not
+ * a full-height wall. Shoulder and toe are a smoothstep (no kink where the taper meets the
+ * level drift); the last few pixels are a quarter circle of radius END_TIP.
+ */
+function taperEnds(s: SnowSurface, maxH: number): void {
+  const len = endTaperCols(s, maxH) * COLUMN;
+  for (let i = 0; i < s.inner; i++) {
+    const d = Math.min(i + 0.5, s.inner - i - 0.5) * COLUMN;   // px from the nearer end
+    if (d >= len) continue;
+    const c = i + s.ov;
+    const full = s.cap[c];
+    const tip = Math.min(END_TIP, full);
+    const u = d / len;
+    const ramp = u * u * (3 - 2 * u);
+    const k = 1 - Math.min(1, d / tip);
+    const nub = tip * Math.sqrt(1 - k * k);
+    s.cap[c] = Math.min(full, nub + (full - tip) * ramp);
   }
 }
 

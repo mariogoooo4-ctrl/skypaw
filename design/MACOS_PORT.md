@@ -50,6 +50,11 @@ with synthetic events and takes screenshots. It lives on the public repo's `mac-
   a divider 0.45 pitch, 3 points at each end, and a Dock too wide for the screen shrinks to leave
   about 0.79 pitch free at each side. Within 2.5 points of the Accessibility frame at every size
   measured. Minimized windows are not counted (not readable without Accessibility).
+- **The snow floated above the Dock and ended in a wall.** The Dock's glass starts 5 points
+  below its Accessibility frame, so the ground now sits 1 point below the visible frame. The
+  Dock stands free, so its drift thins out toward both ends (`surface::taperEnds`: a
+  smoothstep from the full drift to a 2.5-point rounded tip, never steeper than snow holds)
+  and the drawn layer follows the glass down its rounded corners.
 - **Quick Controls took two clicks.** The first click on a window that is not key only focused
   it; `accept_first_mouse` fixes that. Its panel also closes on a press outside it (Rust watches
   the button in the cursor poll), as a Mac popover does.

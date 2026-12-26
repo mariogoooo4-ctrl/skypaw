@@ -5,7 +5,7 @@ import {
 } from './constants.ts';
 import {
   createSurface, buildCaps, deposit, depositPrecip, take, relax, compact, thaw, windDrift, reshape,
-  colAt, colX, surfaceY, surfaceMass, type SnowSurface, type Spill,
+  colAt, colX, surfaceY, surfaceMass, type SnowSurface, type Spill, hasFreeEnds,
 } from './surface.ts';
 import { computeExposure, updateVisibility, driftReach, SurfaceIndex } from './exposure.ts';
 import { FlakePool, LoosePool, LOOSE_GRAIN, LOOSE_POWDER } from './particles.ts';
@@ -767,7 +767,11 @@ export class SnowSim implements BallHost {
     }
     // Taskbar is topmost: never occluded by application windows.
     const tb = this.surfaces.get(SURFACE_ID_TASKBAR);
-    if (tb) updateVisibility(tb, [{ x: tb.left, y: tb.top - 96, w: tb.width, h: 96 }]);
+    if (tb) {
+      // A free-standing Dock: room beside its ends and down its rounded corners for the tips.
+      const pad = hasFreeEnds(tb) ? 8 : 0, below = hasFreeEnds(tb) ? tb.cornerR + 2 : 0;
+      updateVisibility(tb, [{ x: tb.left - pad, y: tb.top - 96, w: tb.width + 2 * pad, h: 96 + below }]);
+    }
     let minX = 0, maxX = this.viewW;
     for (const s of this.surfaceList) {
       minX = Math.min(minX, s.left - s.ov * COLUMN);

@@ -1,6 +1,6 @@
 [package]
 name = "atmos"
-version = "1.0.1"
+version = "1.0.2"
 description = "ATMOS - ambient live wallpapers and weather effects for Windows"
 authors = ["ATMOS"]
 edition = "2024"

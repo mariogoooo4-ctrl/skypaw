@@ -113,7 +113,7 @@ pub fn dock_ground(primary: &Screen, dock_windows: &[PtRect], width: Option<f64>
             PtRect::new(l, strip.y, d.right().min(f.right()) - l, inset)
         }
         (None, Some(w)) if w > 0.0 && w < f.w => {
-            let top = strip.y - DOCK_TOP_ABOVE_VISIBLE;
+            let top = strip.y + DOCK_GLASS_BELOW_VISIBLE;
             PtRect::new(f.x + (f.w - w) / 2.0, top, w, f.bottom() - top)
         }
         _ => strip,
@@ -201,8 +201,11 @@ const DOCK_DIVIDER: f64 = 0.45;
 const DOCK_SIDE_ROOM: f64 = 0.79;
 const DOCK_ENDS: f64 = 6.0;
 const DOCK_SMALL_SPACER: f64 = 0.5;
-/// The Dock's top edge sits this far above the bottom of the visible frame (lab/mac: 3 to 4).
-const DOCK_TOP_ABOVE_VISIBLE: f64 = 4.0;
+/// The top of the Dock's glass, where the snow rests, sits this far below the bottom of the
+/// visible frame. lab/mac: the Accessibility frame starts 4 pt above the visible frame and the
+/// glass 5 pt below that frame, at every tile size on both runners (a ground any higher
+/// leaves a dark gap under the snow).
+const DOCK_GLASS_BELOW_VISIBLE: f64 = 1.0;
 
 // ── Windows (CGWindowListCopyWindowInfo) ─────────────────────────────────────
 
@@ -434,10 +437,10 @@ mod tests {
     }
 
     #[test]
-    fn an_estimated_width_centres_the_ground_on_the_docks_top_edge() {
+    fn an_estimated_width_centres_the_ground_on_the_docks_glass() {
         let s = laptop();
         let g = dock_ground(&s, &[PtRect::new(0.0, 0.0, 1512.0, 982.0)], Some(700.0)).unwrap();
-        assert_eq!((g.x, g.y, g.w, g.h), (406.0, 908.0, 700.0, 74.0));
+        assert_eq!((g.x, g.y, g.w, g.h), (406.0, 913.0, 700.0, 69.0));
         // Wider than the screen: the whole strip.
         assert_eq!(dock_ground(&s, &[], Some(2000.0)), Some(PtRect::new(0.0, 912.0, 1512.0, 70.0)));
     }

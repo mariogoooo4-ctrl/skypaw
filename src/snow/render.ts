@@ -1,5 +1,5 @@
 import { COLUMN } from './constants.ts';
-import { colX, maxHeight, undersideY, type SnowSurface } from './surface.ts';
+import { colX, hasFreeEnds, maxHeight, undersideY, type SnowSurface } from './surface.ts';
 import type { FlakePool, LoosePool } from './particles.ts';
 import { LOOSE_GRAIN } from './particles.ts';
 import { BALL, TRAIL_LEN, type Ball } from './balls.ts';
@@ -42,39 +42,53 @@ function drawH(s: SnowSurface, i: number): number {
 }
 
 /**
+ * Where the drawn pile sits at column c. Window ledges and the Windows taskbar: on the flat
+ * top line, the underside wrapping the frame corners. A free-standing Dock: the snow rests
+ * ON the glass, so where the glass rounds off at its ends the whole layer follows it down
+ * and the thin tip drapes over the corner instead of hanging in the air beside it.
+ */
+function topY(s: SnowSurface, c: number): number {
+  return hasFreeEnds(s) ? s.top + s.base[c] - drawH(s, c) : s.top - drawH(s, c);
+}
+function underY(s: SnowSurface, c: number): number {
+  return hasFreeEnds(s) ? s.top + s.base[c] : undersideY(s, c);
+}
+
+/**
  * Closed outline of a pile: smoothed top profile, then back along the
  * underside, which wraps the rounded frame corners and curls the cornice
  * down beside the frame (corner mounds read as one continuous drift).
  */
 function tracePile(ctx: CanvasRenderingContext2D, s: SnowSurface): void {
-  const n = s.cols, top = s.top;
+  const n = s.cols;
   const xs = colX(s, 0) - COLUMN * 0.5, xe = colX(s, n - 1) + COLUMN * 0.5;
   // Outer ends of the cornice are rounded (the edge of the same snow volume,
   // not extra geometry): the bulge is at most half the end thickness.
-  const u0 = undersideY(s, 0) + 0.5, un = undersideY(s, n - 1) + 0.5;
-  const r0 = Math.min(6, (u0 - (top - drawH(s, 0))) * 0.5), rn = Math.min(6, (un - (top - drawH(s, n - 1))) * 0.5);
+  const u0 = underY(s, 0) + 0.5, un = underY(s, n - 1) + 0.5;
+  const t0 = topY(s, 0), tn = topY(s, n - 1);
+  const r0 = Math.min(6, (u0 - t0) * 0.5), rn = Math.min(6, (un - tn) * 0.5);
   ctx.moveTo(xs, u0);
-  ctx.bezierCurveTo(xs - r0, u0, xs - r0, top - drawH(s, 0), xs, top - drawH(s, 0));
+  ctx.bezierCurveTo(xs - r0, u0, xs - r0, t0, xs, t0);
   for (let i = 0; i < n - 1; i++) {
     const x0 = colX(s, i), x1 = colX(s, i + 1);
-    const y0 = top - drawH(s, i), y1 = top - drawH(s, i + 1);
+    const y0 = topY(s, i), y1 = topY(s, i + 1);
     ctx.quadraticCurveTo(x0, y0, (x0 + x1) * 0.5, (y0 + y1) * 0.5);
   }
-  ctx.lineTo(xe, top - drawH(s, n - 1));
-  ctx.bezierCurveTo(xe + rn, top - drawH(s, n - 1), xe + rn, un, xe, un);
+  ctx.lineTo(xe, tn);
+  ctx.bezierCurveTo(xe + rn, tn, xe + rn, un, xe, un);
   for (let c = n - 1; c >= 0; c--) {
     const b = s.base[c];
-    if (c === 0 || c === n - 1 || b !== 0 || s.base[c - 1] !== 0) ctx.lineTo(colX(s, c), undersideY(s, c) + 0.5);
+    if (c === 0 || c === n - 1 || b !== 0 || s.base[c - 1] !== 0) ctx.lineTo(colX(s, c), underY(s, c) + 0.5);
   }
   ctx.closePath();
 }
 
 /** Fresh layer: band between the surface and `fresh` below it. */
 function traceFresh(ctx: CanvasRenderingContext2D, s: SnowSurface): void {
-  const n = s.cols, top = s.top, f = s.fresh;
-  ctx.moveTo(colX(s, 0), top - drawH(s, 0));
-  for (let i = 1; i < n; i++) ctx.lineTo(colX(s, i), top - drawH(s, i));
-  for (let i = n - 1; i >= 0; i--) { const t = drawH(s, i); ctx.lineTo(colX(s, i), top - t + Math.min(f[i], t)); }
+  const n = s.cols, f = s.fresh;
+  ctx.moveTo(colX(s, 0), topY(s, 0));
+  for (let i = 1; i < n; i++) ctx.lineTo(colX(s, i), topY(s, i));
+  for (let i = n - 1; i >= 0; i--) ctx.lineTo(colX(s, i), topY(s, i) + Math.min(f[i], drawH(s, i)));
   ctx.closePath();
 }
 
@@ -84,7 +98,7 @@ function traceBase(ctx: CanvasRenderingContext2D, s: SnowSurface): void {
   let pen = false;
   for (let c = 0; c < n; c++) {
     if (h[c] < 0.3) { pen = false; continue; }
-    const x = colX(s, c), y = undersideY(s, c) + 0.5;
+    const x = colX(s, c), y = underY(s, c) + 0.5;
     if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
   }
 }

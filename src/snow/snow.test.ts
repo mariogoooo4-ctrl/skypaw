@@ -5,6 +5,7 @@ import { SnowSim, type SnowSimParams } from './simulation.ts';
 import { seededRng, FixedStepper } from './timestep.ts';
 import {
   createSurface, buildCaps, deposit, reshape, surfaceMass, colAt, colX, ledgeProfile, cornerZone,
+  END_TIP, endTaperCols,
   type Spill, type SnowSurface,
 } from './surface.ts';
 import { computeExposure, updateVisibility, driftReach } from './exposure.ts';
@@ -708,4 +709,37 @@ test('a Mac Dock ground follows its rounded ends; a Windows taskbar stays square
   assert.equal(sim.surfaces.get(-1)?.cornerR, 16);
   sim.setTaskbar({ left: 380, top: 900, right: 1120, bottom: 982 }, 16);
   assert.equal(sim.surfaces.get(-1)?.cornerR, 16, 'kept when the Dock grows');
+});
+
+test('the Mac Dock drift thins out to a small rounded tip at both ends; the Windows taskbar is unchanged', () => {
+  const maxH = 27;
+  const dock = createSurface(-1, 'taskbar', 400, 900, 700, 16);
+  buildCaps(dock, maxH, 0);
+  const n = dock.cols, L = endTaperCols(dock, maxH);
+  assert.ok(L * 2 >= 60 && L * 2 <= 130, `taper ${L * 2} px`);
+  for (const end of [0, n - 1]) assert.ok(dock.cap[end] <= END_TIP && dock.cap[end] > 1, `end ${end}: ${dock.cap[end]}`);
+  for (let i = 1; i < L; i++) {
+    assert.ok(dock.cap[i] > dock.cap[i - 1], `left end rises at ${i}`);
+    assert.ok(dock.cap[n - 1 - i] > dock.cap[n - i], `right end rises at ${i}`);
+  }
+  let steep = 0;
+  for (let c = 1; c < n; c++) steep = Math.max(steep, Math.abs(dock.cap[c] - dock.cap[c - 1]));
+  assert.ok(steep < 0.8 * 2 * 0.7, `never steeper than snow holds (${steep.toFixed(2)} px per column)`);
+  assert.equal(dock.cap[Math.floor(n / 2)], Math.fround(ledgeProfile(Math.floor(n / 2), maxH)), 'the middle is the full drift');
+  const bar = createSurface(-1, 'taskbar', 0, 952, 1600, 0);
+  buildCaps(bar, maxH, 0);
+  assert.equal(bar.cap[0], Math.fround(ledgeProfile(0, maxH)), 'an edge-to-edge taskbar keeps its full height');
+});
+
+test('under heavy snow the Dock drift settles into the tapered shape: no wall at the ends', () => {
+  const sim = makeSim({ intensity: 100 });
+  sim.setTaskbar({ left: 600, top: 920, right: 1300, bottom: 1000 }, 16);
+  for (let i = 0; i < 60 * 90; i++) sim.step(FIXED_DT);
+  const s = sim.surfaces.get(-1)!;
+  const n = s.cols, mid = s.h[Math.floor(n / 2)];
+  assert.ok(mid > 12, `the drift built up (${mid.toFixed(1)})`);
+  for (const end of [0, 1, n - 2, n - 1]) assert.ok(s.h[end] < 4, `column ${end} is a small tip (${s.h[end].toFixed(1)})`);
+  let steep = 0;
+  for (let c = 1; c < n; c++) steep = Math.max(steep, Math.abs(s.h[c] - s.h[c - 1]));
+  assert.ok(steep <= 0.8 * 2 + 0.5, `no cliff anywhere (${steep.toFixed(2)} px per column)`);
 });
