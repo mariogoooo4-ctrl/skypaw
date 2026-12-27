@@ -1,0 +1,41 @@
+# Update lab, part 1 (lab/update/real-update.sh): the real macOS update path from the published
+# releases, no build. Copied to .github/workflows/update-lab.yml on the public repo's update-lab
+# branch; runs for a push there whose commit message contains [real].
+# Results: one branch per job, update-lab-results-<runner>-<variant>-<run>.
+name: Update lab (real releases)
+on:
+  push:
+    branches: [update-lab]
+permissions:
+  contents: write
+jobs:
+  real:
+    if: contains(github.event.head_commit.message, '[real]')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+        variant: [applications, dmg, downloads, closed]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: lab/update
+      - name: Lab
+        env:
+          FROM_TAG: v1.2.0
+        run: |
+          mkdir -p lab-out
+          bash lab/update/real-update.sh ${{ matrix.variant }} 2>&1 | tee lab-out/console.log
+      - name: Publish the results to a branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p lab-out && cd lab-out
+          echo "${{ github.sha }} ${{ job.status }}" > status.txt
+          git init -q && git checkout -q -b r && git add -A
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "update lab ${{ matrix.runner }} ${{ matrix.variant }} ${{ github.sha }}"
+          for i in 1 2 3; do git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" r:update-lab-results-${{ matrix.runner }}-${{ matrix.variant }}-${{ github.run_number }} && break; sleep 15; done
