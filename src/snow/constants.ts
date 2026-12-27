@@ -20,11 +20,9 @@ export const WIN_MAX_FRAC    = 0.03;
 export const GROUND_MAX_FRAC = 0.09;
 export const LAND_SLACK      = 0.98;     // a column filled to cap × this accepts no new snow (surplus blows off)
 
-// Corners / cornices
-export const OVERHANG_COLS   = 5;        // cornice columns beyond each window end (10 px)
-export const CORNER_RADIUS   = 8;        // Windows 11 top-corner radius (CSS px, scales with DPI)
-export const CORNER_AMP      = 0.55;     // corner mound height boost
-export const CORNER_WIND_ASYM = 0.6;     // leeward/windward asymmetry at full wind
+// Window corners (the tapered drift's tip rests on them)
+export const CORNER_RADIUS     = 8;      // Windows 11 top-corner radius (CSS px, scales with DPI)
+export const MAC_CORNER_RADIUS = 10;     // macOS window corner radius (CSS px)
 
 // Snow ageing and wind transport
 export const COMPACTION_TAU  = 18;       // s for fresh snow to compact

@@ -27,7 +27,7 @@ import { sceneEffectKeys } from '../scene/profiles';
 import { lookIdOf, visibleLooks } from '../scene/looks';
 import { SEASON_UI } from './seasonUi';
 import { EFFECT_ICON } from './seasonUi';
-import { IconHeart, IconHeartFilled, IconImagePlus, IconMore, IconPalette, IconPencil, IconSort, IconTrash } from './Icons';
+import { IconHeart, IconHeartFilled, IconImagePlus, IconMore, IconPencil, IconSort, IconTrash } from './Icons';
 import Hero from './Hero';
 import LookCard from './LookCard';
 import LookRow from './LookRow';
@@ -51,9 +51,8 @@ export interface BrowseProps {
   onDeleteMix: (id: string) => void;
   onAmount: (a: Amount) => void;
   onSaveMix: (name: string) => void;
-  /** My wallpapers: open the file picker, create a sky, edit, delete, reorder. */
+  /** My wallpapers: open the file picker (then the creator), edit, delete, reorder. */
   onAddPicture: () => void;
-  onCreateSky: () => void;
   onEditUser: (id: string) => void;
   onDeleteUser: (id: string) => void;
   onMoveUser: (id: string, toIndex: number) => void;
@@ -66,7 +65,7 @@ const typing = (t: EventTarget | null) => {
 };
 
 export default function Browse({ search, library, userLibrary: userLib, effectsAPI: fx, amount, applyingId, mixName, onApply, onDetails, onDeleteCollection, onDeleteMix, onAmount, onSaveMix,
-  onAddPicture, onCreateSky, onEditUser, onDeleteUser, onMoveUser }: BrowseProps) {
+  onAddPicture, onEditUser, onDeleteUser, onMoveUser }: BrowseProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = useState<SeasonFilter>('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -215,14 +214,9 @@ export default function Browse({ search, library, userLibrary: userLib, effectsA
   };
 
   const addCards = (
-    <>
-      <button className="look-card add-card" onClick={onAddPicture}>
-        <span className="add-card-media"><IconImagePlus size={26} /><span className="add-card-big">Add a picture</span><span className="add-card-sub">JPEG, PNG, WebP… or drop files here</span></span>
-      </button>
-      <button className="look-card add-card sky" onClick={onCreateSky}>
-        <span className="add-card-media"><IconPalette size={26} /><span className="add-card-big">Create a sky</span><span className="add-card-sub">No photo needed</span></span>
-      </button>
-    </>
+    <button className="look-card add-card" onClick={onAddPicture}>
+      <span className="add-card-media"><IconImagePlus size={26} /><span className="add-card-big">Add wallpaper</span><span className="add-card-sub">Pick a picture (or drop one here), then its effects</span></span>
+    </button>
   );
 
   const renameForm = (onDone: (name: string) => void) => renaming && (
@@ -322,9 +316,6 @@ export default function Browse({ search, library, userLibrary: userLib, effectsA
       </label>
       <button className="btn-primary add-btn" onClick={onAddPicture} title="Add your own picture (or drop image files on the window)">
         <IconImagePlus size={16} /> Add wallpaper
-      </button>
-      <button className="btn-secondary add-btn sky" onClick={onCreateSky} title="Create a sky gradient, no photo needed">
-        <IconPalette size={16} /> Create a sky
       </button>
     </div>
   );

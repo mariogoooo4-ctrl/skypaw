@@ -3,6 +3,7 @@ use std::sync::{Mutex, LazyLock};
 use tauri::{Emitter, Manager, WebviewWindow};
 
 mod weather_http;
+mod location;
 mod user_wallpapers;
 #[cfg(target_os = "windows")]
 mod desktop_wallpaper;
@@ -1482,6 +1483,7 @@ pub fn run() {
             get_system_wallpaper,
             // RC2: real weather (MET Norway + Nominatim via WinHTTP)
             weather_http::weather_request,
+            location::locate_me,
             lab_enabled,
             lab_log,
             lock_screen::lock_screen_support,

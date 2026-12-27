@@ -1,6 +1,7 @@
 //! Real weather for the hub (RC2). Two keyless services whose terms allow commercial use:
 //!   - MET Norway Locationforecast 2.0 (forecast data, CC BY 4.0 / NLOD; attribution required),
-//!   - OpenStreetMap Nominatim (city search on demand only, ODbL; at most 1 request per second, no autocomplete).
+//!   - OpenStreetMap Nominatim (city search on demand only, ODbL; at most 1 request per second, no autocomplete;
+//!     "reverse" names the place for "Use my location", from a position rounded to 2 decimals, about 1 km).
 //! Both require an identifying User-Agent, which a WebView `fetch` cannot set, so the requests are made
 //! here with the system HTTP stack (WinHTTP on Windows, NSURLSession on macOS; system TLS and proxy
 //! settings, no extra crate). The frontend cannot pass a URL:
@@ -55,6 +56,15 @@ pub fn build_request(kind: &str, query: Option<&str>, lat: Option<f64>, lon: Opt
             let q = query.map(str::trim).unwrap_or("");
             if q.is_empty() || q.chars().count() > 120 { return Err("enter a place name (up to 120 characters)".into()); }
             Ok(("nominatim.openstreetmap.org", format!("/search?format=jsonv2&limit=5&accept-language=en&q={}", url_encode(q))))
+        }
+        "reverse" => {
+            // "Use my location": only a position rounded to 2 decimals (about 1 km) is sent; zoom 10 = town level.
+            let (lat, lon) = (lat.ok_or("lat missing")?, lon.ok_or("lon missing")?);
+            if !(lat.is_finite() && lon.is_finite() && (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)) {
+                return Err("coordinates out of range".into());
+            }
+            let (lat, lon) = (crate::location::round2(lat), crate::location::round2(lon));
+            Ok(("nominatim.openstreetmap.org", format!("/reverse?format=jsonv2&zoom=10&accept-language=en&lat={:.2}&lon={:.2}", lat, lon)))
         }
         _ => Err("unknown weather request".into()),
     }
@@ -157,11 +167,11 @@ fn https_get(host: &str, path: &str) -> Result<WeatherHttp, String> {
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn https_get(_host: &str, _path: &str) -> Result<WeatherHttp, String> { Err("weather is available on Windows and macOS only".into()) }
 
-/// `kind`: "forecast" (lat, lon) or "geocode" (query). Runs off the main thread.
+/// `kind`: "forecast" (lat, lon), "geocode" (query) or "reverse" (lat, lon). Runs off the main thread.
 #[tauri::command]
 pub async fn weather_request(kind: String, query: Option<String>, lat: Option<f64>, lon: Option<f64>) -> Result<WeatherHttp, String> {
     let (host, path) = build_request(&kind, query.as_deref(), lat, lon)?;
-    if kind == "geocode" {
+    if kind == "geocode" || kind == "reverse" {
         // Nominatim usage policy: at most one request per second.
         let wait = {
             let mut last = LAST_GEOCODE.lock().map_err(|_| "busy")?;
@@ -194,6 +204,17 @@ mod tests {
         assert!(build_request("geocode", Some(""), None, None).is_err());
         assert!(build_request("http", Some("x"), None, None).is_err());
         assert!(USER_AGENT.starts_with("Skypaw/"));
+    }
+    #[test]
+    fn reverse_url_sends_only_a_rounded_position() {
+        let (h, p) = build_request("reverse", None, Some(42.697_708), Some(23.321_867)).unwrap();
+        assert_eq!(h, "nominatim.openstreetmap.org");
+        assert_eq!(p, "/reverse?format=jsonv2&zoom=10&accept-language=en&lat=42.70&lon=23.32");
+        let (_, p) = build_request("reverse", Some("ignored"), Some(-0.004), Some(-179.996)).unwrap();
+        assert!(p.ends_with("lat=0.00&lon=-180.00"), "{p}");
+        assert!(build_request("reverse", None, Some(f64::NAN), Some(0.0)).is_err());
+        assert!(build_request("reverse", None, Some(10.0), None).is_err());
+        assert!(build_request("reverse", None, Some(-91.0), Some(0.0)).is_err());
     }
 }
 

@@ -7,7 +7,9 @@
 
 export type Units = 'metric' | 'imperial';
 export interface WeatherPlace { name: string; lat: number; lon: number }
-export interface WeatherConfig { v: 2; place: WeatherPlace; units: Units }
+/** How the place was chosen: typed and picked ('manual', the default) or "Use my location" ('location'). */
+export type PlaceSource = 'manual' | 'location';
+export interface WeatherConfig { v: 2; place: WeatherPlace; units: Units; source?: PlaceSource }
 
 export type WeatherIcon = 'sun' | 'moon' | 'partly-day' | 'partly-night' | 'cloud' | 'fog' | 'rain' | 'sleet' | 'snow' | 'thunder';
 export interface HourReading { time: string; tempC: number; symbol: string }
@@ -30,6 +32,8 @@ export interface WeatherReading {
 export const WEATHER_ATTRIBUTION = 'Weather data: MET Norway (CC BY 4.0). Places: © OpenStreetMap contributors.';
 export const LS_WEATHER_CFG = 'atmos-weather-config';
 export const LS_WEATHER_DATA = 'atmos-weather-data';
+/** Main-window event: the weather settings or reading changed (every `useWeather` and the weather match re-read). */
+export const WEATHER_SYNC_EVENT = 'atmos-weather-changed';
 /** Refresh at most this often, even if the service allows more (MET Norway updates its forecast about hourly). */
 export const REFRESH_MS = 30 * 60_000;
 
@@ -42,7 +46,9 @@ export function parseConfig(raw: string | null): { config: WeatherConfig | null;
   try {
     const j = JSON.parse(raw) as Partial<WeatherConfig> & { location?: string; units?: Units };
     if (j && j.v === 2 && j.place && Number.isFinite(j.place.lat) && Number.isFinite(j.place.lon) && typeof j.place.name === 'string') {
-      return { config: { v: 2, place: j.place, units: j.units === 'imperial' ? 'imperial' : 'metric' }, suggestion: '' };
+      const config: WeatherConfig = { v: 2, place: j.place, units: j.units === 'imperial' ? 'imperial' : 'metric' };
+      if (j.source === 'location') config.source = 'location';
+      return { config, suggestion: '' };
     }
     return { config: null, suggestion: typeof j?.location === 'string' ? j.location : '' };
   } catch { return { config: null, suggestion: '' }; }

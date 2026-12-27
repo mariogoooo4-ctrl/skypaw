@@ -25,7 +25,9 @@ export interface SceneSelection {
 
 export const EMPTY_SELECTION: SceneSelection = { v: 1, selected: null, byProfile: {} };
 
-const known = (id: unknown): id is string => typeof id === 'string' && sceneDefById(id) !== undefined;
+/** A built-in scene, or a look of the user's own picture ("my-snow-starfall", userEffects.ts; checked against its profile on use). */
+const OWN_SCENE_RE = /^my-[a-zA-Z]+(-[a-zA-Z]+)?$/;
+const known = (id: unknown): id is string => typeof id === 'string' && (sceneDefById(id) !== undefined || OWN_SCENE_RE.test(id));
 
 /** Tolerant parse: unknown, obsolete or malformed scene ids are dropped. */
 export function parseSelection(raw: string | null | undefined): SceneSelection {

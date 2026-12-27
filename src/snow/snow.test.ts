@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import { SnowSim, type SnowSimParams } from './simulation.ts';
 import { seededRng, FixedStepper } from './timestep.ts';
 import {
-  createSurface, buildCaps, deposit, reshape, surfaceMass, colAt, colX, ledgeProfile, cornerZone,
+  createSurface, buildCaps, deposit, reshape, surfaceMass, maxHeight, colAt, colX, ledgeProfile,
   END_TIP, endTaperCols,
   type Spill, type SnowSurface,
 } from './surface.ts';
 import { computeExposure, updateVisibility, driftReach } from './exposure.ts';
 import { computeOcclusion } from '../data/occlusion.ts';
 import { SNOW_COLORS, SETTLED_ALPHA, drawSurface } from './render.ts';
-import { COLUMN, FIXED_DT, MAX_SUBSTEPS, OVERHANG_COLS, REPOSE } from './constants.ts';
+import { COLUMN, FIXED_DT, MAX_SUBSTEPS, REPOSE } from './constants.ts';
 import { CHUNK } from './balls.ts';
 import type { TrackedWindow } from '../hooks/useWindowTracker';
 
@@ -33,14 +33,15 @@ function makeSim(params: Partial<SnowSimParams> = {}, seed = 1): SnowSim {
 function sync(sim: SnowSim, tracked: TrackedWindow[], t = 0): void {
   const occ = computeOcclusion(tracked, 1);
   sim.syncWindows(
-    occ.map(w => ({ id: w.hwnd, left: w.left, top: w.top, right: w.right, bottom: w.bottom, z: w.zOrder, cornerR: 8, clip: w.edgeRects })),
+    occ.map(w => ({ id: w.hwnd, left: w.left, top: w.top, right: w.right, bottom: w.bottom, z: w.zOrder,
+      cornerR: SnowSim.cornerRadiusFor(w.isMaximized), clip: w.edgeRects })),
     tracked.map(w => ({ x: w.left, y: w.top, w: w.right - w.left, h: w.bottom - w.top })),
     t,
   );
 }
 
 function fill(s: SnowSurface, v: number): void {
-  for (let c = s.ov; c < s.ov + s.inner; c++) { s.h[c] = v; s.fresh[c] = v; }
+  for (let c = 0; c < s.cols; c++) { s.h[c] = v; s.fresh[c] = v; }
 }
 
 /** Mass balance: everything that exists + everything that left − everything that fell. */
@@ -230,7 +231,8 @@ test('wind-driven drift reaches only the shelter margin, scaled by wind', () => 
   sim.step(FIXED_DT);
   const B = sim.surfaces.get(2)!;
   // Attribute every deposit on B to its source, per column class.
-  const cls = (c: number) => !B.vis[c] ? 'hidden' : B.exposure[c] > 0 ? 'open' : B.drift[c] < 16 ? 'margin' : B.drift[c] > 80 ? 'deep' : 'mid';
+  // Deep = over 70 px under A (A shelters exactly its own frame width now: no cornice past it).
+  const cls = (c: number) => !B.vis[c] ? 'hidden' : B.exposure[c] > 0 ? 'open' : B.drift[c] < 16 ? 'margin' : B.drift[c] > 70 ? 'deep' : 'mid';
   const got: Record<string, Record<string, number>> = {};
   sim.onDeposit = (s, x, amount, source) => {
     if (s !== B) return;
@@ -239,9 +241,9 @@ test('wind-driven drift reaches only the shelter margin, scaled by wind', () => 
   };
   // Compare arrival rates before any column saturates (a full ledge stops accepting snow).
   for (let i = 0; i < 60 * 15; i++) sim.step(FIXED_DT);
-  let saturated = 0;   // inner ledge only: the small cornice caps fill first by design
-  for (let c = B.ov; c < B.ov + B.inner; c++) if (B.h[c] >= B.cap[c] * 0.98) saturated++;
-  assert.ok(saturated < B.inner * 0.02, `measured before saturation (${saturated} full columns)`);
+  let saturated = 0;   // full-height ledge only: the small tips of the tapered ends fill first by design
+  for (let c = 0; c < B.cols; c++) if (B.cap[c] >= B.capScale * 0.5 && B.h[c] >= B.cap[c] * 0.98) saturated++;
+  assert.ok(saturated < B.cols * 0.02, `measured before saturation (${saturated} full columns)`);
   const n: Record<string, number> = {};
   for (let c = 0; c < B.cols; c++) n[cls(c)] = (n[cls(c)] ?? 0) + 1;
   const per = (k: string, src: string) => (got[k]?.[src] ?? 0) / (n[k] ?? 1);
@@ -283,7 +285,9 @@ function playSim() {
   sync(sim, [win(1, 300, 500, 1100, 900, 0)]);
   sim.step(FIXED_DT);
   const s = sim.surfaces.get(1)!;
-  fill(s, 18);
+  // An 18 px drift the way snowfall leaves it: never above the cap, so the tapered ends
+  // start at rest instead of shedding the surplus while the test plays.
+  for (let c = 0; c < s.cols; c++) { s.h[c] = Math.min(18, s.cap[c]); s.fresh[c] = s.h[c]; }
   return { sim, s };
 }
 
@@ -388,43 +392,76 @@ test('a slow release drops the snowball and builds a pile', () => {
   assert.ok(sim.surfaces.get(1)!.h[colAt(s, 500)] > 0, 'dropped snow back on the window');
 });
 
-// ── 7. Corners ───────────────────────────────────────────────────────────────
-test('corner geometry: rounded base, cornice columns and mound caps', () => {
+// ── 7. Window ends ───────────────────────────────────────────────────────────
+// A window drift ends the way the Mac Dock's does (1.0.2): it thins out over a soft
+// shoulder to a small rounded tip that rests on the frame. No cornice past the frame,
+// no corner mound, nothing hanging over the side that could break off.
+test('a window ledge covers exactly the frame; the base follows its rounded corners', () => {
   const s = createSurface(1, 'window', 100, 300, 400, 8);
-  assert.equal(s.cols, s.inner + 2 * OVERHANG_COLS);
-  const mid = s.ov + (s.inner >> 1);
-  assert.equal(s.base[mid], 0);
-  assert.ok(s.base[s.ov] > s.base[s.ov + 2] && s.base[s.ov + 2] >= 0, 'base follows rounded corner');
-  for (let k = 1; k < s.ov; k++) assert.ok(s.base[s.ov - k - 1] > s.base[s.ov - k], 'cornice drapes outward');
-  // Mound = cap above the shared ledge profile; equal conditions for both corners.
-  const excess = (t: SnowSurface, maxH: number, side: 'L' | 'R') => {
-    const z = cornerZone(t, maxH);
-    let v = 0;
-    for (let k = 0; k < z; k++) {
-      const i = side === 'L' ? k : t.inner - 1 - k;
-      v += t.cap[t.ov + i] - ledgeProfile(i, maxH);
+  assert.equal(s.cols, 200, 'one column per 2 px of frame, none beyond it');
+  assert.equal(colX(s, 0) - COLUMN / 2, 100);
+  assert.equal(colX(s, s.cols - 1) + COLUMN / 2, 500);
+  assert.equal(colAt(s, 99), -1, 'left of the frame is off the ledge');
+  assert.equal(colAt(s, 500), s.cols, 'right of the frame is off the ledge');
+  const mid = s.cols >> 1;
+  assert.equal(s.base[mid], 0, 'flat top in the middle');
+  assert.ok(s.base[0] > s.base[2] && s.base[2] > 0 && s.base[4] === 0, 'base follows the 8 px rounded corner');
+  for (let c = 0; c < s.cols; c++) assert.equal(s.base[c], s.base[s.cols - 1 - c], 'both corners alike');
+  const square = createSurface(2, 'window', 0, 0, 1600, 0);
+  assert.ok(square.base.every(b => b === 0), 'a maximized window has square corners');
+  assert.equal(SnowSim.cornerRadiusFor(false), 8, 'Windows 11');
+  assert.equal(SnowSim.cornerRadiusFor(false, true), 10, 'macOS');
+  assert.equal(SnowSim.cornerRadiusFor(true), 0);
+  assert.equal(SnowSim.cornerRadiusFor(true, true), 0);
+});
+
+test('window drift ends taper to a small rounded tip; the middle keeps the full ledge', () => {
+  const maxH = 20;
+  for (const w of [1200, 400, 160, 60]) {
+    const s = createSurface(1, 'window', 0, 500, w, 8);
+    buildCaps(s, maxH, 0);
+    const n = s.cols, L = endTaperCols(s, maxH);
+    for (const end of [0, n - 1]) assert.ok(s.cap[end] <= 3 && s.cap[end] > 1, `w${w} end ${end}: ${s.cap[end]}`);
+    // Rises steadily over the taper (its last part blends into the ledge's own waves).
+    for (let i = 1; i < Math.min(L * 0.7, n >> 1); i++) {
+      assert.ok(s.cap[i] > s.cap[i - 1], `w${w} left end rises at ${i}`);
+      assert.ok(s.cap[n - 1 - i] > s.cap[n - i], `w${w} right end rises at ${i}`);
     }
-    return v;
+    let steep = 0;
+    for (let c = 1; c < n; c++) steep = Math.max(steep, Math.abs(s.cap[c] - s.cap[c - 1]));
+    assert.ok(steep < 0.8 * 2 * 0.7, `w${w}: never steeper than snow holds (${steep.toFixed(2)} px per column)`);
+    assert.ok(s.cap.every(v => v <= maxH * 1.2), `w${w}: no corner mound above the drift`);
+  }
+  const wide = createSurface(1, 'window', 0, 500, 1200, 8);
+  buildCaps(wide, maxH, 0);
+  const mid = wide.cols >> 1;
+  assert.equal(wide.cap[mid], Math.fround(ledgeProfile(mid, maxH)), 'the middle is the full drift (as before)');
+  assert.ok(endTaperCols(wide, maxH) * COLUMN <= 80, `the taper is short on a wide window (${endTaperCols(wide, maxH) * COLUMN} px)`);
+  // A narrow window has no room for a tall drift with gentle ends: it holds a lower dome.
+  const narrow = createSurface(2, 'window', 0, 500, 120, 8);
+  buildCaps(narrow, maxH, 0);
+  const top = Math.max(...Array.from(narrow.cap));
+  assert.ok(top > 8 && top < maxH, `narrow window drift ${top.toFixed(1)} px`);
+});
+
+test('wind scours the windward end of a window into a longer, lower taper', () => {
+  const s = createSurface(1, 'window', 0, 500, 800, 8);
+  const ends = () => {
+    let L = 0, R = 0;
+    for (let k = 0; k < 50; k++) { L += s.cap[k]; R += s.cap[s.cols - 1 - k]; }
+    return { L, R };
   };
   buildCaps(s, 20, 0);
-  assert.ok(Math.abs(s.cap[mid] - ledgeProfile(mid - s.ov, 20)) < 1e-4, 'no mound in the middle');
-  const l0 = excess(s, 20, 'L'), r0 = excess(s, 20, 'R');
-  assert.ok(l0 > 0 && r0 > 0, 'raised mounds at both corners');
-  assert.ok(Math.abs(l0 - r0) / l0 < 1e-4, `calm: symmetric corners (${l0}, ${r0})`);
-  assert.ok(s.cap[s.ov] - ledgeProfile(0, 20) > 20 * 0.4, 'mound peak ≥ 40 % above the ledge');
-  buildCaps(s, 20, 1);   // wind to the right → right corner is leeward
-  const l1 = excess(s, 20, 'L'), r1 = excess(s, 20, 'R');
-  assert.ok(r1 > l1 * 3 && r1 > r0 && l1 < l0, `wind → leeward (right) mound larger (${l1}, ${r1})`);
-  buildCaps(s, 20, -1);  // wind to the left
-  const l2 = excess(s, 20, 'L'), r2 = excess(s, 20, 'R');
-  assert.ok(l2 > r2 * 3, 'reversed wind reverses the asymmetry');
-  assert.ok(Math.abs(l2 - r1) / r1 < 1e-4, 'asymmetry is mirror-symmetric');
-  // Narrow and wide windows both get proportionate corner mounds.
-  for (const w of [80, 2400]) {
-    const t2 = createSurface(2, 'window', 0, 100, w, 8);
-    buildCaps(t2, 20, 0);
-    assert.ok(excess(t2, 20, 'L') > 0 && excess(t2, 20, 'R') > 0, `mounds on a ${w}px window`);
-  }
+  const calm = ends();
+  assert.ok(Math.abs(calm.L - calm.R) / calm.L < 0.15, `calm: both ends alike (${calm.L.toFixed(0)}, ${calm.R.toFixed(0)})`);
+  buildCaps(s, 20, 1);    // wind to the right: the left end is windward
+  const right = ends();
+  assert.ok(right.L < right.R * 0.8, `windward end lower (${right.L.toFixed(0)} vs ${right.R.toFixed(0)})`);
+  assert.ok(Math.abs(right.R - calm.R) < 1e-3, 'the leeward end keeps its shape');
+  assert.ok(s.cap[0] <= 3 && s.cap[s.cols - 1] <= 3, 'both still end in a small tip');
+  buildCaps(s, 20, -1);
+  const left = ends();
+  assert.ok(left.R < left.L * 0.8, 'reversed wind reverses it');
 });
 
 test('cap profile never demands a slope steeper than the angle of repose', () => {
@@ -453,33 +490,70 @@ test('wind transport builds the larger drift at the downwind corner', () => {
   assert.ok(left.L > left.R * 1.15, `wind → left: left corner ${left.L} vs right ${left.R}`);
 });
 
-test('corner mounds form, connect smoothly and spill over the corners', () => {
+test('under heavy snow window drifts settle into the tapered shape: small tips, nothing past the frame', () => {
+  const sim = makeSim({ intensity: 100 });
+  const tracked = [win(1, 200, 500, 1000, 800, 0), win(2, 1100, 400, 1240, 700, 1),
+    { ...win(3, 1300, 300, 1600, 1000, 2), isMaximized: true }];
+  sync(sim, tracked);
+  for (let i = 0; i < 60 * 90; i++) sim.step(FIXED_DT);
+  for (const id of [1, 2, 3]) {
+    const s = sim.surfaces.get(id)!;
+    const n = s.cols;
+    assert.equal(n * COLUMN, s.width, `window ${id}: no column beyond the frame`);
+    assert.ok(maxHeight(s) > 8, `window ${id}: the drift built up (${maxHeight(s).toFixed(1)})`);
+    for (const end of [0, 1, n - 2, n - 1]) assert.ok(s.h[end] <= 3, `window ${id} column ${end} is a small tip (${s.h[end].toFixed(2)})`);
+    let steep = 0;
+    for (let c = 1; c < n; c++) steep = Math.max(steep, Math.abs(s.h[c] - s.h[c - 1]));
+    assert.ok(steep <= 0.8 * 2 + 0.5, `window ${id}: no cliff anywhere (${steep.toFixed(2)} px per column)`);
+  }
+  const wide = sim.surfaces.get(1)!;
+  assert.ok(meanH(wide, 500, 700) > 0.6 * wide.capScale, `the middle holds a full drift (${meanH(wide, 500, 700).toFixed(1)})`);
+  assert.ok(Math.abs(accounted(sim)) < 1e-2 * Math.max(1, sim.totalMass()), 'mass accounted');
+});
+
+test('snow loaded past the taper slides off the ends as small grains (mass conserved)', () => {
   const sim = makeSim();
   sync(sim, [win(1, 300, 500, 900, 800, 0)]);
   sim.step(FIXED_DT);
   const s = sim.surfaces.get(1)!;
-  // A saturated ledge (what snowfall produces) plus a heavy extra load dumped
-  // on both corners (what Snow Play or wind transport can add).
+  // A full ledge plus a heavy extra load right at both ends (wind, Snow Play, a resize).
   for (let c = 0; c < s.cols; c++) { s.h[c] = s.cap[c]; s.fresh[c] = s.h[c]; }
-  for (const x of [305, 315, 885, 895]) deposit(s, x, s.capScale * 6);
+  for (const x of [303, 310, 890, 897]) deposit(s, x, s.capScale * 3);
   const m0 = accounted(sim);
-  for (let i = 0; i < 60 * 6; i++) sim.step(FIXED_DT);
-  const midMean = meanH(s, 560, 640);
-  const peakL = Math.max(...Array.from(s.h.subarray(s.ov, s.ov + 16)));
-  const peakR = Math.max(...Array.from(s.h.subarray(s.ov + s.inner - 16, s.ov + s.inner)));
-  assert.ok(peakL > midMean * 1.2 && peakR > midMean * 1.2, `corner mounds (${peakL}, ${peakR} vs ${midMean})`);
-  assert.ok(s.h[0] > 0 && s.h[s.cols - 1] > 0, 'cornice holds snow beyond the frame');
-  // No abrupt end: no cliff inside the cornice, and it tapers from the frame end outward.
-  for (let k = 0; k < s.ov; k++) {
-    assert.ok(Math.abs(s.h[k] - s.h[k + 1]) <= REPOSE * COLUMN + 1, `left cornice has no cliff at ${k}`);
-    assert.ok(Math.abs(s.h[s.cols - 1 - k] - s.h[s.cols - 2 - k]) <= REPOSE * COLUMN + 1, `right cornice has no cliff at ${k}`);
+  let grains = 0, maxGrain = 0, chunks = 0;
+  for (let i = 0; i < 60 * 8; i++) {
+    sim.step(FIXED_DT);
+    grains = Math.max(grains, sim.loose.n);
+    for (let k = 0; k < sim.loose.n; k++) maxGrain = Math.max(maxGrain, sim.loose.mass[k]);
+    chunks = Math.max(chunks, sim.balls.length);
   }
-  assert.ok(s.h[0] < s.h[s.ov] && s.h[s.cols - 1] < s.h[s.cols - 1 - s.ov], 'cornice ends lower than the frame end');
-  let steep = 0;
-  for (let c = 0; c < s.cols - 1; c++) if (Math.abs(s.h[c] - s.h[c + 1]) > REPOSE * COLUMN + 1) steep++;
-  assert.ok(steep < s.cols * 0.05, `profile is smooth (${steep} steep steps)`);
-  assert.ok(sim.surfaces.get(-2)!.h.some(v => v > 0) || sim.stats.massLost > 0, 'excess spilled off the corners');
-  assert.ok(Math.abs(accounted(sim) - m0) < 1e-2 * m0, 'overflow conserves mass');
+  assert.ok(grains > 0, 'the surplus fell off as grains');
+  assert.equal(chunks, 0, 'no chunk breaks off');
+  assert.ok(maxGrain < s.capScale, `grains stay small (largest ${maxGrain.toFixed(2)})`);
+  for (const end of [0, 1, s.cols - 2, s.cols - 1]) assert.ok(s.h[end] <= 3, `column ${end} back to a small tip (${s.h[end].toFixed(2)})`);
+  assert.ok(surfaceMass(sim.surfaces.get(-2)!) > 0 || sim.stats.massLost > 0, 'it landed below');
+  assert.ok(Math.abs(accounted(sim) - m0) < 1e-2 * m0, 'nothing created or destroyed');
+});
+
+test('a snowball gathered on a window drift takes that snow away; rolled off the end it falls', () => {
+  const { sim, s } = playSim();
+  for (let i = 0; i < 60 * 3; i++) sim.step(FIXED_DT);
+  const m0 = accounted(sim), w0 = surfaceMass(s);
+  let t = 1;
+  assert.ok(sim.pointerDown(900, s.top - 15, t));
+  for (let i = 0; i < 90; i++) { t += FIXED_DT; sim.pointerMove(900 + i, s.top - 12, t); sim.step(FIXED_DT); }
+  const carried = sim.carry.mass;
+  assert.ok(carried > 5, `gathered ${carried.toFixed(1)}`);
+  assert.ok(surfaceMass(s) < w0 - carried * 0.9, 'the window drift gave it up');
+  // Flick it along the ledge toward the right end.
+  sim.pointerMove(1010, s.top - 14, t += 0.03);
+  sim.pointerMove(1060, s.top - 14, t += 0.03);
+  sim.pointerUp(1080, s.top - 14, t += 0.01);
+  for (let i = 0; i < 60 * 12; i++) sim.step(FIXED_DT);
+  assert.equal(sim.balls.length, 0, 'nothing stuck at the end of the ledge');
+  assert.equal(sim.loose.n, 0);
+  assert.ok(surfaceMass(sim.surfaces.get(-2)!) > 1, 'it went over the end and down to the ground');
+  assert.ok(Math.abs(accounted(sim) - m0) < 1e-2 * m0, `mass ${accounted(sim)} vs ${m0}`);
 });
 
 // ── 8. Move / resize ─────────────────────────────────────────────────────────
@@ -506,7 +580,33 @@ test('resizing re-maps snow by world position and conserves mass', () => {
   assert.ok(Math.abs(kept + spilled - m0) < 1e-3, `kept ${kept} + spilled ${spilled} = ${m0}`);
   assert.ok(Math.abs(s.h[colAt(s, 250)] - hAt250) < 1e-6, 'snow stays at the same world x');
   assert.ok(spills.some(p => p.x < 200) && spills.some(p => p.x > 400), 'unsupported snow at both ends falls');
-  assert.equal(colX(s, s.ov), 201);
+  assert.equal(colX(s, 0), 201);
+});
+
+test('a full window drift re-tapers after a resize; a fast move drops some snow, a slow one none', () => {
+  const sim = makeSim();
+  sync(sim, [win(1, 300, 500, 1100, 900, 0)]);
+  sim.step(FIXED_DT);
+  const s = sim.surfaces.get(1)!;
+  for (let c = 0; c < s.cols; c++) { s.h[c] = s.cap[c]; s.fresh[c] = s.h[c]; }
+  const m0 = accounted(sim);
+  // Narrower from the left: the old middle is now right at the new left end.
+  sync(sim, [win(1, 500, 500, 1100, 900, 0)], 1);
+  for (let i = 0; i < 60 * 6; i++) sim.step(FIXED_DT);
+  assert.equal(s.cols * COLUMN, 600);
+  for (const end of [0, 1, s.cols - 2, s.cols - 1]) assert.ok(s.h[end] <= 3, `column ${end} tapered again (${s.h[end].toFixed(2)})`);
+  assert.ok(meanH(s, 700, 900) > 0.6 * s.capScale, 'the middle keeps its drift');
+  assert.ok(Math.abs(accounted(sim) - m0) < 1e-2 * m0, 'what no longer fits falls, nothing vanishes');
+  // A slow drag keeps the snow; a fast jerk sheds part of it.
+  const slow0 = surfaceMass(s);
+  let t = 2;
+  for (let i = 1; i <= 30; i++) { t += 0.016; sync(sim, [win(1, 500 + i, 500, 1100 + i, 900, 0)], t); sim.step(FIXED_DT); }
+  assert.ok(surfaceMass(s) > slow0 * 0.99, 'a slow move keeps the drift on the window');
+  const fast0 = surfaceMass(s);
+  for (let i = 1; i <= 10; i++) { t += 0.016; sync(sim, [win(1, 530 + i * 60, 500 - i * 10, 1130 + i * 60, 900 - i * 10, 0)], t); sim.step(FIXED_DT); }
+  assert.ok(surfaceMass(s) < fast0 * 0.8, `a fast move drops snow (${surfaceMass(s).toFixed(0)} of ${fast0.toFixed(0)})`);
+  for (let i = 0; i < 60 * 8; i++) sim.step(FIXED_DT);
+  assert.ok(Math.abs(accounted(sim) - m0) < 1e-2 * m0, 'mass accounted through the moves');
 });
 
 test('closing a window releases its visible snow (mass accounted)', () => {

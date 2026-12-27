@@ -35,7 +35,7 @@ function sync(sim: SnowSim, tracked: TrackedWindow[], t: number, parked: number[
 
 /** A natural, uneven drift (below the cap: nothing overflows by itself). */
 function snowOn(s: SnowSurface, seed: number): void {
-  for (let c = s.ov; c < s.ov + s.inner; c++) {
+  for (let c = 0; c < s.cols; c++) {
     const v = 4 + 6 * Math.abs(Math.sin(c * 0.37 + seed));
     s.h[c] = v; s.fresh[c] = v * 0.5;
   }
@@ -191,7 +191,7 @@ test('a restored ledge with snow above its cap stays calm for a moment', () => {
   sync(sim, DESK1, 0);
   sim.step(FIXED_DT);
   const s = sim.surfaces.get(1)!;
-  for (let c = s.ov; c < s.ov + s.inner; c++) { s.h[c] = s.cap[c] * 2.2; s.fresh[c] = 1; }   // way over the cap
+  for (let c = 0; c < s.cols; c++) { s.h[c] = s.cap[c] * 2.2; s.fresh[c] = 1; }   // way over the cap
   sync(sim, DESK2, 1, ids(DESK1));
   sync(sim, DESK1, 2, ids(DESK2));
   const most = run(sim, Math.floor((CALM_S - 0.1) / FIXED_DT));

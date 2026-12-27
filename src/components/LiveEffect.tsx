@@ -56,8 +56,9 @@ function particles(key: EffectKey, amount: Amount): CSSProperties[] {
   return out;
 }
 
-function LiveEffect({ effects, amount }: { effects: readonly EffectKey[]; amount: Amount }) {
-  const list = useMemo(() => effects.flatMap(k => particles(k, amount).map((style, i) => ({ key: `${k}-${i}`, style }))), [effects, amount]);
+/** `levels`: an amount per effect (the creator's picks), else `amount` for every effect. */
+function LiveEffect({ effects, amount, levels }: { effects: readonly EffectKey[]; amount: Amount; levels?: Readonly<Partial<Record<EffectKey, Amount>>> }) {
+  const list = useMemo(() => effects.flatMap(k => particles(k, levels?.[k] ?? amount).map((style, i) => ({ key: `${k}-${i}`, style }))), [effects, amount, levels]);
   if (list.length === 0) return null;
   return (
     <span className="live-fx" aria-hidden>

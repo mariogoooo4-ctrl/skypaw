@@ -12,14 +12,19 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
-  LS_WEATHER_CFG, LS_WEATHER_DATA, REFRESH_MS, WEATHER_ATTRIBUTION,
+  LS_WEATHER_CFG, LS_WEATHER_DATA, REFRESH_MS, WEATHER_ATTRIBUTION, WEATHER_SYNC_EVENT,
   formatTemp, formatWind, parseCachedReading, parseConfig, parseForecast, parseGeocode, symbolInfo,
-  type Units, type WeatherConfig, type WeatherPlace, type WeatherReading,
+  type PlaceSource, type Units, type WeatherConfig, type WeatherPlace, type WeatherReading,
 } from '../data/weather';
-import { IconAlert, IconClose, IconCloud, IconSearch, IconWeather } from './Icons';
+import { IconAlert, IconClose, IconCloud, IconPause, IconPin, IconPlay, IconSearch, IconWeather } from './Icons';
+import { LOCATION_PRIVACY, declined, grantedAt, loadLocationPrefs, locationErrorCode, locationErrorText, persistLocationPrefs } from '../data/weatherLocation';
+import { locatePlace } from '../data/locateMe';
+import { setWeatherMatchOn, useWeatherMatchStatus } from '../hooks/useWeatherMatch';
+import { IS_MAC } from '../data/platform';
+import '../weatherMatch.css';
 
 interface WeatherHttp { status: number; body: string; expires: string | null }
-const SYNC = 'atmos-weather-changed';
+const SYNC = WEATHER_SYNC_EVENT;
 
 function friendlyWeatherError(msg: string): string {
   const m = msg.toLowerCase();
@@ -96,8 +101,8 @@ export function useWeather() {
     return () => window.removeEventListener(SYNC, onSync);
   }, []);
 
-  const saveConfig = (place: WeatherPlace, units: Units) => {
-    const cfg: WeatherConfig = { v: 2, place, units };
+  const saveConfig = (place: WeatherPlace, units: Units, source: PlaceSource = 'manual') => {
+    const cfg: WeatherConfig = source === 'location' ? { v: 2, place, units, source } : { v: 2, place, units };
     localStorage.setItem(LS_WEATHER_CFG, JSON.stringify(cfg));
     // Drop the old reading: the effect above fetches for the new place at once.
     localStorage.removeItem(LS_WEATHER_DATA);
@@ -129,7 +134,26 @@ export function WeatherSetup({ weather, onDone, onCancel }: { weather: WeatherAP
   const [picked, setPicked] = useState<number>(0);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  // The calm first-time offer: shown once, until it is answered (either way).
+  const [offer, setOffer] = useState(() => !weather.config && !loadLocationPrefs().offered);
   const name = useId();
+
+  /** "Use my location": the OS position (about 1 km) named with OpenStreetMap; consent is remembered. */
+  const locateMe = async () => {
+    if (locating) return;
+    setLocating(true); setError(null); setResults(null);
+    try {
+      const place = await locatePlace();
+      persistLocationPrefs(grantedAt(loadLocationPrefs(), Date.now()));
+      setOffer(false);
+      weather.saveConfig(place, units, 'location');
+      onDone?.();
+    } catch (e) {
+      setError(locationErrorText(locationErrorCode(e), IS_MAC));
+    } finally { setLocating(false); }
+  };
+  const notNow = () => { persistLocationPrefs(declined(loadLocationPrefs())); setOffer(false); };
 
   const search = async () => {
     if (!query.trim() || searching) return;
@@ -145,14 +169,26 @@ export function WeatherSetup({ weather, onDone, onCancel }: { weather: WeatherAP
   const save = () => {
     const p = results?.[picked];
     if (!p) return;
-    weather.saveConfig(p, units);
+    if (offer) notNow();
+    weather.saveConfig(p, units, 'manual');
     onDone?.();
   };
 
   return (
     <div className="wtw-config-panel" role="group" aria-label="Weather settings">
       <div className="wtw-config-title">Weather for your place</div>
-      <p className="wtw-config-hint">Search for your town or city. Skypaw shows the forecast from MET Norway; no account or key needed.</p>
+      {offer ? (
+        <div className="wxm-offer" role="group" aria-label="Use your location">
+          <p className="wxm-offer-text"><IconPin size={14} /> Use your location? Skypaw can follow the weather where you are, so the snow and rain on your desktop match the sky outside.</p>
+          <p className="wxm-offer-note">{LOCATION_PRIVACY}</p>
+          <div className="wxm-offer-actions">
+            <button type="button" className="btn-primary btn-sm" onClick={() => void locateMe()} disabled={locating}>{locating ? 'Finding you…' : 'Use my location'}</button>
+            <button type="button" className="btn-secondary btn-sm" onClick={notNow}>Not now</button>
+          </div>
+        </div>
+      ) : (
+        <p className="wtw-config-hint">Use your location, or search for your town. Skypaw shows the forecast from MET Norway; no account or key needed.</p>
+      )}
       <form className="wtw-search" onSubmit={e => { e.preventDefault(); void search(); }}>
         <label className="field-search wtw-search-field">
           <IconSearch size={15} />
@@ -160,6 +196,14 @@ export function WeatherSetup({ weather, onDone, onCancel }: { weather: WeatherAP
         </label>
         <button type="submit" className="btn-secondary btn-sm" disabled={!query.trim() || searching}>{searching ? 'Searching…' : 'Search'}</button>
       </form>
+      {!offer && (
+        <div className="wxm-locate-row">
+          <button type="button" className="btn-secondary btn-sm wxm-locate" onClick={() => void locateMe()} disabled={locating}>
+            <IconPin size={14} /> {locating ? 'Finding you…' : 'Use my location'}
+          </button>
+          <span className="wxm-locate-note">{LOCATION_PRIVACY}</span>
+        </div>
+      )}
       {results && results.length > 0 && (
         <div className="wtw-results" role="radiogroup" aria-label="Places found">
           {results.map((p, i) => (
@@ -200,6 +244,7 @@ const hourOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-
 export default function WeatherTimeWidget({ onSetUp }: { onSetUp?: () => void } = {}) {
   const weather = useWeather();
   const { config, data, loading, error, tempUnit } = weather;
+  const match = useWeatherMatchStatus();
   const [now, setNow] = useState(new Date());
   const [open, setOpen] = useState<null | 'info' | 'setup'>(null);
   const setUp = () => { if (onSetUp) { setOpen(null); onSetUp(); } else setOpen('setup'); };
@@ -255,6 +300,15 @@ export default function WeatherTimeWidget({ onSetUp }: { onSetUp?: () => void } 
             <span className="wx-place">{config.place.name.split(',')[0]}</span>
           </button>
         ) : null}
+        {config && data && (
+          // Match the weather outside: one tap pauses it, one tap resumes it (the same switch as in Settings).
+          <button className={`wxm-chip${match.on ? ' on' : ''}`} onClick={() => setWeatherMatchOn(!match.on)}
+            aria-label={match.on ? 'Matching weather. Pause matching' : 'Weather matching paused. Match the weather again'}
+            title={match.on ? 'The snow and rain follow the weather outside. Click to pause.' : 'Paused. Click to let the snow and rain follow the weather outside again.'}>
+            {match.on ? <><span className="wxm-dot" aria-hidden /><span className="wxm-chip-text">Matching weather</span><IconPause size={11} /></>
+              : <><IconPlay size={11} /><span className="wxm-chip-text">Match weather</span></>}
+          </button>
+        )}
       </div>
 
       {open && (

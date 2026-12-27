@@ -401,9 +401,6 @@ export function IconShuffle({ className, size = 16 }: IconProps) {
 export function IconImagePlus({ className, size = 16 }: IconProps) {
   return svg20(size, className, <><path d="M10.5 3.5H5A1.5 1.5 0 0 0 3.5 5v10A1.5 1.5 0 0 0 5 16.5h10a1.5 1.5 0 0 0 1.5-1.5V9.5" /><path d="m3.5 13.5 3.5-3.5 3 3 2-2 4.5 4.5" /><path d="M15 2.5v5M12.5 5h5" /></>);
 }
-export function IconPalette({ className, size = 16 }: IconProps) {
-  return svg20(size, className, <><path d="M10 3a7 7 0 1 0 0 14c1 0 1.5-.6 1.5-1.4 0-.9-.8-1.3-.8-2.1 0-.8.6-1.3 1.4-1.3H14a3 3 0 0 0 3-3C17 5.8 13.9 3 10 3Z" /><circle cx="6.6" cy="9.4" r="0.9" /><circle cx="9" cy="6.4" r="0.9" /><circle cx="12.6" cy="6.8" r="0.9" /></>);
-}
 export function IconSort({ className, size = 16 }: IconProps) {
   return svg20(size, className, <><path d="M6 4v12M3.5 13.5 6 16l2.5-2.5" /><path d="M11 5h6M11 9h4.5M11 13h3" /></>);
 }

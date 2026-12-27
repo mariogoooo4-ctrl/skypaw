@@ -7,6 +7,7 @@
  * Adding a wallpaper never requires changes to the effect engine.
  */
 import { OWNER_WALLPAPER_SCENES } from '../data/ownerWallpaperMeta.ts';
+import type { SceneProfile } from './profiles.ts';
 
 /** Wallpaper id → profile id (explicit classification). */
 export const WALLPAPER_SCENES: Readonly<Record<string, string>> = {
@@ -36,19 +37,25 @@ export const WALLPAPER_SCENES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The user's own wallpapers (src/data/userWallpapers.ts) choose their profile and season in the
+ * The user's own wallpapers (src/data/userWallpapers.ts) choose their season and effects in the
  * creator. Every window keeps this registry current from the shared store (userLibraryStore.ts).
- * Built-in assignments above always win; an id here is never classified from metadata.
+ * A picture with effects carries its own small scene profile (userEffects.ts); one without them
+ * names the open profile. Built-in assignments above always win; an id here is never classified
+ * from metadata.
  */
-const RUNTIME = new Map<string, { profile: string; season: 'winter' | 'spring' | 'summer' | 'autumn' | null }>();
-export function setRuntimeWallpaperScenes(entries: Iterable<[string, { profile: string; season: 'winter' | 'spring' | 'summer' | 'autumn' | null }]>): void {
+type SeasonId = 'winter' | 'spring' | 'summer' | 'autumn';
+export interface RuntimeScene { profile: string; season: SeasonId | null; custom?: SceneProfile }
+const RUNTIME = new Map<string, RuntimeScene>();
+export function setRuntimeWallpaperScenes(entries: Iterable<[string, RuntimeScene]>): void {
   RUNTIME.clear();
   for (const [id, v] of entries) if (!(id in WALLPAPER_SCENES)) RUNTIME.set(id, v);
 }
 /** Profile id the user chose for one of their wallpapers (undefined: not one of theirs). */
 export const runtimeWallpaperProfile = (id: string): string | undefined => RUNTIME.get(id)?.profile;
+/** The scene profile built from the effects the user chose for one of their wallpapers (undefined: none). */
+export const runtimeCustomProfile = (id: string): SceneProfile | undefined => RUNTIME.get(id)?.custom;
 /** Season the user chose for one of their wallpapers: null for Any season, undefined: not one of theirs. */
-export const runtimeWallpaperSeason = (id: string): 'winter' | 'spring' | 'summer' | 'autumn' | null | undefined => RUNTIME.get(id)?.season;
+export const runtimeWallpaperSeason = (id: string): SeasonId | null | undefined => RUNTIME.get(id)?.season;
 
 /** The parts of a wallpaper's metadata used for classification. */
 export interface WallpaperMeta {
