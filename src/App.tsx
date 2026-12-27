@@ -21,6 +21,7 @@ import Settings from './components/Settings';
 import Sheet from './components/Sheet';
 import UndoToast, { type ToastData } from './components/UndoToast';
 import UpdateBanner from './components/UpdateBanner';
+import LockScreenOffer from './components/LockScreenOffer';
 import Onboarding from './components/Onboarding';
 import { firstRunOf, markOnboarded, markWelcomeStarted } from './data/onboarding';
 import PageBoundary from './components/PageBoundary';
@@ -60,12 +61,13 @@ import { IS_MAC, TEXT } from './data/platform';
 import './library.css';
 import WallpaperCreator, { type CreatorStart } from './components/WallpaperCreator';
 import { useUserLibrary, commitUserLibrary, reconcileUserLibrary, purgeTrash, userLibrary as currentUserLibrary, TRASH_GRACE_MS } from './data/userLibraryStore';
-import { moveUserWallpaper, restoreUserWallpaper, trashUserWallpaper, STILL_PROFILE } from './data/userWallpapers';
+import { moveUserWallpaper, restoreUserWallpaper, trashUserWallpaper } from './data/userWallpapers';
 import { acceptTypes, looksLikeImage, ImportError } from './data/imagePipeline';
 import { importPictureFile } from './data/userImport';
 import { CARD_DRAG_TYPE } from './components/LookCard';
 import { loadRecentScenes, persistRecentScenes, pushRecentScene, type RecentScene } from './data/recentScenes';
 import { useLockScreenSync } from './hooks/useLockScreenSync';
+import { useWeatherMatch } from './hooks/useWeatherMatch';
 
 // Store types live in data/appTypes.ts (no App.tsx ↔ component import cycle); re-exported for existing imports.
 export type { Page, EffectsAPI, SeasonAPI } from './data/appTypes';
@@ -143,6 +145,7 @@ function App() {
   }, []);
   const effectsRef = useRef(effectsState);
   effectsRef.current = effectsState;
+  useWeatherMatch(effectsState, scene, setRawEffects);   // Settings › Match the weather outside (data/weatherEffects.ts)
   // RC8: the tray's "Play with snow" check mark follows the snow effect's cursor play.
   const playWithSnow = effectsState.snow.snowCursorPlay !== false;
   useEffect(() => { invoke('set_tray_snow_play', { checked: playWithSnow }).catch(() => {}); }, [playWithSnow]);
@@ -483,18 +486,18 @@ function App() {
    */
   const applyLook = useCallback((wallpaperId: string, lookId?: string): Promise<unknown> | null => {
     const target = sceneProfileFor(wallpaperId);
-    // The user's own wallpapers start with the look chosen in the creator; "No effects" stops the effects.
+    // The user's own wallpapers start with the effects chosen in the creator, at their own amounts; "No effects" stops the effects.
     const own = currentUserLibrary().items.find(w => w.id === wallpaperId);
-    const ownLook = !lookId && own?.lookId ? sceneInProfile(target, own.lookId) : null;
+    const ownLook = !lookId && own?.effects.length ? sceneInProfile(target, target.defaultScene) : null;
     const preset = lookId ? sceneInProfile(target, lookIdOf(lookId)) : ownLook ?? lookForWallpaper(wallpaperId, target, sceneSelRef.current);
     const onDesktop = sceneWallpaperId() === wallpaperId;
     const running = activeSceneOf(effectsRef.current, target, sceneSelRef.current.selected);
     if (onDesktop && (!preset || (running.kind === 'scene' && running.preset.id === preset.id))) return null;
     const done = onDesktop ? Promise.resolve() : selectDesktopWallpaper(wallpaperId);
-    if (own?.profileId === STILL_PROFILE && !lookId) turnOffScene();
+    if (own && !own.effects.length && !lookId) turnOffScene();
     if (preset) {
       setSceneSel(prev => selectScene(prev, target, preset.id));
-      setRawEffects(prev => withLevel(applyScenePresetTo(prev, preset, target), target, amountRef.current));
+      setRawEffects(prev => withLevel(applyScenePresetTo(prev, preset, target), target, ownLook ? null : amountRef.current));
     }
     return done;
   }, [selectDesktopWallpaper, turnOffScene]);
@@ -592,7 +595,7 @@ function App() {
     showToast({ text: `Added ${titleOf(wallpaperId)} to “${name}”` });
   }, [showToast]);
 
-  // ── My wallpapers: add (picker, drop), create a sky, edit, delete with Undo, reorder ──
+  // ── My wallpapers: add (picker, drop), edit, delete with Undo, reorder ──
   const libRef = useRef(libState);
   libRef.current = libState;
   const fileInput = useRef<HTMLInputElement>(null);
@@ -618,7 +621,6 @@ function App() {
     const skipped = pics.length - ok + Math.max(0, files.length - pics.length);
     showToast({ text: `Added ${ok} ${ok === 1 ? 'picture' : 'pictures'} to My wallpapers${skipped ? ` (${skipped} skipped)` : ''}`, action: { label: 'Put the first on', run: () => handleApplyRef.current(first) } });
   }, [showToast]);
-  const createSky = useCallback(() => setSheet({ kind: 'creator', start: { mode: 'sky' } }), []);
   const editUserWallpaper = useCallback((id: string) => setSheet({ kind: 'creator', start: { mode: 'edit', id } }), []);
   const moveUser = useCallback((id: string, to: number) => commitUserLibrary(moveUserWallpaper(currentUserLibrary(), id, to)), []);
   const deleteUserWallpaper = useCallback((id: string) => {
@@ -693,7 +695,7 @@ function App() {
           <Browse search={search} library={library} userLibrary={userLib} effectsAPI={effectsAPI} amount={amount} applyingId={applyingId} mixName={mixName}
             onApply={handleApply} onDetails={(id, o) => setSheet({ kind: 'details', id, newCollection: o?.newCollection })}
             onDeleteCollection={deleteCollectionWithUndo} onDeleteMix={deleteMixWithUndo} onAmount={setAmount} onSaveMix={saveMix}
-            onAddPicture={openPicker} onCreateSky={createSky} onEditUser={editUserWallpaper} onDeleteUser={deleteUserWallpaper} onMoveUser={moveUser} />
+            onAddPicture={openPicker} onEditUser={editUserWallpaper} onDeleteUser={deleteUserWallpaper} onMoveUser={moveUser} />
         </PageBoundary>
       </main>
       {details && (
@@ -705,7 +707,7 @@ function App() {
           onEdit={details.user ? () => editUserWallpaper(details.id) : undefined} onDelete={details.user ? () => deleteUserWallpaper(details.id) : undefined} />
       )}
       {sheet?.kind === 'creator' && (
-        <WallpaperCreator key={sheet.start.mode === 'edit' ? sheet.start.id : sheet.start.mode === 'photo' ? `photo:${sheet.start.file.name}:${sheet.start.file.size}` : 'sky'}
+        <WallpaperCreator key={sheet.start.mode === 'edit' ? sheet.start.id : `photo:${sheet.start.file.name}:${sheet.start.file.size}`}
           start={sheet.start} onClose={() => setSheet(null)} onSaved={onCreatorSaved} />
       )}
       {sheet?.kind === 'settings' && (
@@ -730,6 +732,7 @@ function App() {
       {importing > 0 && <div className="import-note" role="status">Adding {importing} {importing === 1 ? 'picture' : 'pictures'}…</div>}
       <UndoToast toast={toast} onDismiss={() => setToast(null)} />
       <UpdateBanner />
+      <LockScreenOffer wallpaperId={sceneWallpaper} />
     </div>
   );
 }

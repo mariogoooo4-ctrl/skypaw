@@ -37,7 +37,7 @@ function addWindow(sim: SnowSim, left: number, top: number, right: number, botto
     [{ x: left, y: top, w: right - left, h: bottom - top }], 0);
   sim.step(FIXED_DT);
   const s = sim.surfaces.get(7)!;
-  for (let c = s.ov; c < s.ov + s.inner; c++) { s.h[c] = 14; s.fresh[c] = 0; }
+  for (let c = 0; c < s.cols; c++) { s.h[c] = 14; s.fresh[c] = 0; }
   return s;
 }
 

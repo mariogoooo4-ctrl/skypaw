@@ -40,7 +40,7 @@ export interface Wallpaper {
    * Built-in licence status: BUILT_IN_LICENCES (src/data/wallpaperLicences.ts).
    */
   placeholder?: boolean;
-  /** One of the user's own pictures or generated skies (My wallpapers, src/data/userWallpapers.ts). */
+  /** One of the user's own pictures (My wallpapers, src/data/userWallpapers.ts; skies made by 1.1.0 included). */
   user?: boolean;
 }
 

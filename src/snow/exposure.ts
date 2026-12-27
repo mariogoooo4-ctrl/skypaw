@@ -83,7 +83,7 @@ const EMPTY: readonly SnowSurface[] = [];
 
 /**
  * Uniform 1-D spatial hash over x. Each bucket lists the surfaces whose
- * (cornice-inclusive) span overlaps it, sorted top-first, so a particle only
+ * span overlaps it, sorted top-first, so a particle only
  * tests the few surfaces under it instead of every window.
  */
 export class SurfaceIndex {
@@ -98,7 +98,7 @@ export class SurfaceIndex {
     const n = Math.max(1, Math.ceil((maxX - this.x0) / this.bucketW) + 1);
     this.buckets = Array.from({ length: n }, () => []);
     for (const s of surfaces) {
-      const a = s.left - s.ov * COLUMN, b = s.left + (s.inner + s.ov) * COLUMN;
+      const a = s.left, b = s.left + s.cols * COLUMN;
       const i0 = Math.max(0, Math.floor((a - this.x0) / this.bucketW));
       const i1 = Math.min(n - 1, Math.floor((b - this.x0) / this.bucketW));
       for (let i = i0; i <= i1; i++) this.buckets[i].push(s);

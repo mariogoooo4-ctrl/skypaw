@@ -1,0 +1,52 @@
+name: Mac lab
+on:
+  push:
+    branches: [mac-lab]
+permissions:
+  contents: write
+jobs:
+  lab:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          key: lab-${{ matrix.runner }}
+      - run: npm ci
+      - name: Build Skypaw.app
+        env:
+          ATMOS_PUBLIC_BUILD: '1'
+          CI: 'true'
+        run: |
+          set -o pipefail
+          mkdir -p lab-out
+          npm run tauri build -- --bundles app --config src-tauri/tauri.no-updater.conf.json 2>&1 | tee lab-out/build.log
+      - name: Lab
+        run: |
+          set -o pipefail
+          bash lab/mac/run-lab.sh 2>&1 | tee lab-out/lab-console.log
+      - name: Publish the results to a branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p lab-out && cd lab-out
+          rm -f probe
+          tail -c 200000 build.log > build-tail.log 2>/dev/null || true
+          rm -f build.log
+          echo "${{ github.sha }} ${{ job.status }}" > status.txt
+          git init -q && git checkout -q -b r && git add -A
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "lab ${{ matrix.runner }} ${{ github.sha }}"
+          for i in 1 2 3; do git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" r:mac-lab-results-${{ matrix.runner }}-${{ github.run_number }} && break; sleep 15; done

@@ -120,7 +120,7 @@ export default function SnowCanvas({
       id: w.hwnd,
       left: w.left / dpr, top: w.top / dpr, right: w.right / dpr, bottom: w.bottom / dpr,
       z: w.zOrder,
-      cornerR: SnowSim.cornerRadiusFor(w.isMaximized),
+      cornerR: SnowSim.cornerRadiusFor(w.isMaximized, IS_MAC),
       clip: w.edgeRects,
     }));
     const blockers: VisibleRect[] = (allWindows ?? trackedWindows ?? []).filter(w => !w.isMinimized).map(w => ({

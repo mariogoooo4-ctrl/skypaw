@@ -1,5 +1,5 @@
 import { COLUMN } from './constants.ts';
-import { colX, hasFreeEnds, maxHeight, undersideY, type SnowSurface } from './surface.ts';
+import { colX, maxHeight, type SnowSurface } from './surface.ts';
 import type { FlakePool, LoosePool } from './particles.ts';
 import { LOOSE_GRAIN } from './particles.ts';
 import { BALL, TRAIL_LEN, type Ball } from './balls.ts';
@@ -42,28 +42,27 @@ function drawH(s: SnowSurface, i: number): number {
 }
 
 /**
- * Where the drawn pile sits at column c. Window ledges and the Windows taskbar: on the flat
- * top line, the underside wrapping the frame corners. A free-standing Dock: the snow rests
- * ON the glass, so where the glass rounds off at its ends the whole layer follows it down
- * and the thin tip drapes over the corner instead of hanging in the air beside it.
+ * Where the drawn pile sits at column c: the snow rests ON the frame, so where a window's
+ * top corners (or the Mac Dock's ends) round off, the whole layer follows the curve down
+ * and the thin tip lies on the corner instead of hanging in the air beside it. Flat and
+ * square edges (the Windows taskbar, the ground) have base 0: the plain top line.
  */
 function topY(s: SnowSurface, c: number): number {
-  return hasFreeEnds(s) ? s.top + s.base[c] - drawH(s, c) : s.top - drawH(s, c);
+  return s.top + s.base[c] - drawH(s, c);
 }
 function underY(s: SnowSurface, c: number): number {
-  return hasFreeEnds(s) ? s.top + s.base[c] : undersideY(s, c);
+  return s.top + s.base[c];
 }
 
 /**
  * Closed outline of a pile: smoothed top profile, then back along the
- * underside, which wraps the rounded frame corners and curls the cornice
- * down beside the frame (corner mounds read as one continuous drift).
+ * underside, which follows the rounded frame corners.
  */
 function tracePile(ctx: CanvasRenderingContext2D, s: SnowSurface): void {
   const n = s.cols;
   const xs = colX(s, 0) - COLUMN * 0.5, xe = colX(s, n - 1) + COLUMN * 0.5;
-  // Outer ends of the cornice are rounded (the edge of the same snow volume,
-  // not extra geometry): the bulge is at most half the end thickness.
+  // The outer ends are rounded (the edge of the same snow volume, not extra
+  // geometry): the bulge is at most half the end thickness.
   const u0 = underY(s, 0) + 0.5, un = underY(s, n - 1) + 0.5;
   const t0 = topY(s, 0), tn = topY(s, n - 1);
   const r0 = Math.min(6, (u0 - t0) * 0.5), rn = Math.min(6, (un - tn) * 0.5);
@@ -140,13 +139,12 @@ export function drawSurface(
 
 /** Icicles are ice, not settled snow: they keep their translucent look. */
 function drawIcicles(ctx: CanvasRenderingContext2D, s: SnowSurface, density: number): void {
-  for (let i = 0; i < s.inner; i++) {
-    const c = i + s.ov;
+  for (let c = 0; c < s.cols; c++) {
     if (s.h[c] < ICE_MIN || !s.vis[c]) continue;
-    const hash = Math.abs(Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1;
+    const hash = Math.abs(Math.sin(c * 127.1 + 311.7) * 43758.5453) % 1;
     if (hash > density) continue;
     const x = colX(s, c);
-    const y0 = undersideY(s, c);
+    const y0 = underY(s, c);
     const len = s.h[c] * ICE_RATIO * (0.5 + hash);
     if (len < 1) continue;
     const a0 = 0.28 + hash * 0.32;

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged by Tauri into the macOS bundle's Info.plist (a file with this name next to tauri.conf.json). -->
+<plist version="1.0">
+<dict>
+	<key>NSLocationUsageDescription</key>
+	<string>Skypaw uses your approximate location (about 1 km) to show your weather and let the snow and rain follow it. Only that rounded position is sent, to MET Norway for the forecast and to OpenStreetMap to name the place.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Skypaw uses your approximate location (about 1 km) to show your weather and let the snow and rain follow it. Only that rounded position is sent, to MET Norway for the forecast and to OpenStreetMap to name the place.</string>
+</dict>
+</plist>

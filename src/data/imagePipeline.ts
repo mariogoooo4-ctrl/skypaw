@@ -6,11 +6,10 @@
  *   full     the zoomed part, toned, ≤ 3840 px, JPEG 0.9   (the desktop layer shows this)
  *   preview  ≤ 1920 px, JPEG 0.86                           (the hero and Details)
  *   thumb    480 × 270 framed like a 16:9 screen, JPEG 0.82 (cards, Quick Controls)
- * A generated sky is drawn at the screen's resolution and exported the same way.
  */
 import { visibleSourceRect } from './wallpaperFraming';
-import { applyTone, averageColor, fitWithin, isNeutralTone, screenTarget, skyStops, zoomCrop } from './imageMath';
-import { FULL_MAX, PREVIEW_MAX, THUMB_H, THUMB_W, type GradientSpec, type Tone } from './userWallpapers';
+import { applyTone, averageColor, fitWithin, isNeutralTone, zoomCrop } from './imageMath';
+import { FULL_MAX, PREVIEW_MAX, THUMB_H, THUMB_W, type Tone } from './userWallpapers';
 import type { FocalPoint, Size } from './wallpaperFraming';
 
 export type Source = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
@@ -122,45 +121,4 @@ async function finish(full: HTMLCanvasElement, focal: FocalPoint, pixel: boolean
     thumb: await toBlob(thumb, 'image/jpeg', 0.82),
     width: full.width, height: full.height, color, focal,
   };
-}
-
-/** Draw a sky on a canvas of the given size (also the creator's live preview). */
-export function drawSky(ctx: CanvasRenderingContext2D, w: number, h: number, spec: GradientSpec): void {
-  const stops = skyStops(spec);
-  const g = spec.style === 'radial'
-    ? ctx.createRadialGradient(w / 2, h * 1.08, 0, w / 2, h * 1.08, Math.hypot(w / 2, h * 1.08))
-    : ctx.createLinearGradient(0, 0, 0, h);
-  for (const s of spec.style === 'radial' ? [...stops].reverse().map(x => ({ ...x, at: 1 - x.at })) : stops) g.addColorStop(s.at, s.color);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-  if (spec.glow) {
-    const gy = spec.style === 'horizon' ? h * 0.8 : h * 0.95;
-    const glow = ctx.createRadialGradient(w * 0.5, gy, 0, w * 0.5, gy, Math.max(w, h) * 0.55);
-    glow.addColorStop(0, 'rgba(255, 236, 210, 0.30)');
-    glow.addColorStop(0.35, 'rgba(255, 220, 190, 0.10)');
-    glow.addColorStop(1, 'rgba(255, 220, 190, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-  }
-  // Fine grain: no colour banding on large, smooth gradients (8-bit displays show steps otherwise).
-  const tile = 128;
-  const [n, nctx] = canvas(tile, tile);
-  const img = nctx.createImageData(tile, tile);
-  let seed = 7;
-  for (let i = 0; i < img.data.length; i += 4) {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    const v = (seed >> 16) & 255;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 9;
-  }
-  nctx.putImageData(img, 0, 0);
-  const pat = ctx.createPattern(n, 'repeat');
-  if (pat) { ctx.fillStyle = pat; ctx.fillRect(0, 0, w, h); }
-}
-
-/** A generated sky at the screen's resolution, exported like a picture. */
-export async function exportSky(spec: GradientSpec): Promise<Exported> {
-  const t = screenTarget(window.screen?.width ?? 1920, window.screen?.height ?? 1080, window.devicePixelRatio || 1, FULL_MAX);
-  const [c, ctx] = canvas(t.w, t.h);
-  drawSky(ctx, t.w, t.h, spec);
-  return finish(c, { x: 0.5, y: 0.5 }, false);
 }

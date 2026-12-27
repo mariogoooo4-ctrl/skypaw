@@ -1,6 +1,5 @@
 import {
-  COLUMN, REPOSE, ROUNDING, DEPO_W, MELT_BASE, MELT_EXCESS,
-  OVERHANG_COLS, CORNER_AMP, CORNER_WIND_ASYM, COMPACTION_TAU, SALTATION_RATE,
+  COLUMN, REPOSE, ROUNDING, DEPO_W, MELT_BASE, MELT_EXCESS, COMPACTION_TAU, SALTATION_RATE,
 } from './constants.ts';
 import type { VisibleRect } from '../data/occlusion.ts';
 
@@ -9,9 +8,9 @@ export type SurfaceKind = 'window' | 'taskbar' | 'ground';
 /**
  * One persistent snow surface (a window top edge, the taskbar or the ground).
  * Columns are LOCAL to the surface: column c covers
- *   x ∈ [left + (c - ov)·COLUMN, left + (c - ov + 1)·COLUMN)
- * so the snow stays attached when the window moves. The first/last `ov`
- * columns are the corner cornices beyond the window frame.
+ *   x ∈ [left + c·COLUMN, left + (c + 1)·COLUMN)
+ * so the snow stays attached when the window moves. Snow never reaches past
+ * the frame: every column lies over the window's own top edge.
  */
 export interface SnowSurface {
   id: number;
@@ -21,19 +20,17 @@ export interface SnowSurface {
   left: number;
   top: number;
   width: number;
-  ov: number;
-  inner: number;
   cols: number;
   /** Total snow height per column (h-units). */
   h: Float32Array;
   /** Part of h that is still fresh, uncompacted snow (≤ h). */
   fresh: Float32Array;
-  /** Maximum stable height per column (mound profile). */
+  /** Maximum stable height per column (drift profile). */
   cap: Float32Array;
   /**
-   * Maximum downward extent of the pile's UNDERSIDE below `top`: snow wraps
-   * around the rounded frame corners and the cornice curls down beside the
-   * frame. Render-only; support for landing/relaxation is the top line.
+   * How far the frame has curved away below `top` at each column (its rounded
+   * corners): the pile rests on that curve. Render-only; support for
+   * landing/relaxation is the top line.
    */
   base: Float32Array;
   /** 1 = top edge visible at this column (from occlusion). */
@@ -56,21 +53,16 @@ export interface SnowSurface {
 }
 
 export function colX(s: SnowSurface, c: number): number {
-  return s.left + (c - s.ov + 0.5) * COLUMN;
+  return s.left + (c + 0.5) * COLUMN;
 }
 
 export function colAt(s: SnowSurface, x: number): number {
-  return Math.floor((x - s.left) / COLUMN) + s.ov;
+  return Math.floor((x - s.left) / COLUMN);
 }
 
 /** Screen y of the snow surface at column c. */
 export function surfaceY(s: SnowSurface, c: number): number {
   return s.top - s.h[c];
-}
-
-/** Screen y of the pile's underside at column c (drapes over corners, never below the snow). */
-export function undersideY(s: SnowSurface, c: number): number {
-  return s.top + Math.min(s.base[c], s.h[c] * 1.2);
 }
 
 export function surfaceMass(s: SnowSurface): number {
@@ -90,12 +82,10 @@ export function createSurface(
   left: number, top: number, width: number,
   cornerR: number,
 ): SnowSurface {
-  const ov = kind === 'window' ? OVERHANG_COLS : 0;
-  const inner = Math.max(1, Math.ceil(width / COLUMN));
-  const cols = inner + 2 * ov;
+  const cols = Math.max(1, Math.ceil(width / COLUMN));
   const s: SnowSurface = {
     id, kind, z: kind === 'taskbar' ? -1000 : kind === 'ground' ? 1e9 : 0,
-    left, top, width, ov, inner, cols,
+    left, top, width, cols,
     h: new Float32Array(cols),
     fresh: new Float32Array(cols),
     cap: new Float32Array(cols),
@@ -117,21 +107,13 @@ export function createSurface(
   return s;
 }
 
-/**
- * Base contour: follows the rounded window corners (snow sits lower where the
- * frame curves away) and drapes down beside the frame in the cornice zone.
- */
+/** Base contour: the frame's rounded top corners (0 where the top is flat or square). */
 export function buildBase(s: SnowSurface): void {
   const r = s.cornerR;
   for (let c = 0; c < s.cols; c++) {
-    const i = c - s.ov;
     let b = 0;
-    if (i < 0) {
-      b = r + (-i) * COLUMN * 0.9;
-    } else if (i >= s.inner) {
-      b = r + (i - s.inner + 1) * COLUMN * 0.9;
-    } else if (r > 0) {
-      const dx = Math.min(i + 0.5, s.inner - i - 0.5) * COLUMN;
+    if (r > 0) {
+      const dx = Math.min(c + 0.5, s.cols - c - 0.5) * COLUMN;
       if (dx < r) b = r - Math.sqrt(r * r - (r - dx) * (r - dx));
     }
     s.base[c] = b;
@@ -140,12 +122,12 @@ export function buildBase(s: SnowSurface): void {
 
 /**
  * Largest cap slope (px per column) relaxation can hold without churn,
- * split between the ledge irregularity and the corner mound so that their
+ * split between the ledge irregularity and the tapered ends so that their
  * sum (where they overlap) still stays within the angle of repose.
  */
 const STABLE_SLOPE = REPOSE * COLUMN * 0.7;
 const LEDGE_SLOPE = STABLE_SLOPE * 0.35;
-const MOUND_SLOPE = STABLE_SLOPE * 0.65;
+const TAPER_SLOPE = STABLE_SLOPE * 0.65;
 
 /**
  * Natural ledge irregularity at local column i: two low-frequency waves
@@ -160,86 +142,82 @@ export function ledgeProfile(i: number, maxH: number): number {
   return maxH * (1 + k * (0.12 * Math.sin(x * 0.045 + 2.1) + 0.06 * Math.sin(x * 0.113 + 0.7)));
 }
 
-/** Width (columns) of each corner mound zone for a given cap scale. */
-export function cornerZone(s: SnowSurface, maxH: number): number {
-  const ampMax = CORNER_AMP * (1 + CORNER_WIND_ASYM);
-  const need = Math.ceil((maxH * ampMax * 1.5) / MOUND_SLOPE);    // smoothstep peak slope = 1.5/zone
-  return Math.max(4, Math.min(need, Math.floor(s.inner / 3)));
-}
-
 /**
- * Cap profile: the ledge profile raised into mounds at both upper corners
- * (larger on the leeward side when wind blows), continuing into a cornice
- * beyond the frame that tapers at a slope cohesive snow can hold.
- * `wind` is normalised: -1 = full wind to the left, +1 = to the right.
+ * Cap profile: the ledge profile, and wherever the ledge ends in the open (every window
+ * top, the Mac Dock) a tapered end: the drift thins out over a soft shoulder to a small
+ * rounded tip that sits on the frame. `wind` is normalised: -1 = full wind to the left,
+ * +1 = to the right; on a window it scours the windward end into a longer, lower taper.
  */
 export function buildCaps(s: SnowSurface, maxH: number, wind: number): void {
   s.capScale = maxH;
   s.capWind = wind;
-  const w = Math.max(-1, Math.min(1, wind));
-  const isWin = s.kind === 'window';
-  const zone = cornerZone(s, maxH);
-  // Narrow windows: shrink the mound so its flanks stay within repose.
-  const ampFit = Math.min(1, (zone * MOUND_SLOPE) / (1.5 * maxH * CORNER_AMP * (1 + CORNER_WIND_ASYM)));
-  const ampL = CORNER_AMP * (1 - CORNER_WIND_ASYM * w) * ampFit;
-  const ampR = CORNER_AMP * (1 + CORNER_WIND_ASYM * w) * ampFit;
-
-  for (let i = 0; i < s.inner; i++) {
-    let cap = ledgeProfile(i, maxH);
-    if (isWin && s.inner > 6) {
-      const dl = i, dr = s.inner - 1 - i;
-      let boost = 0;
-      if (dl < zone) { const t = 1 - dl / zone; boost += ampL * t * t * (3 - 2 * t); }
-      if (dr < zone) { const t = 1 - dr / zone; boost += ampR * t * t * (3 - 2 * t); }
-      cap += maxH * boost;
-    }
-    s.cap[i + s.ov] = cap;
+  const h = fitHeight(s, maxH);
+  for (let c = 0; c < s.cols; c++) s.cap[c] = ledgeProfile(c, h);
+  if (!hasFreeEnds(s)) return;
+  const len = endTaperCols(s, h);
+  let lenL = len, lenR = len;
+  if (s.kind === 'window') {
+    const w = Math.max(-1, Math.min(1, wind));
+    const scour = (k: number) => Math.min(Math.floor(s.cols * 0.5), Math.round(len * (1 + WIND_SCOUR * k)));
+    if (w > 0) lenL = Math.max(len, scour(w));
+    else if (w < 0) lenR = Math.max(len, scour(-w));
   }
-  if (hasFreeEnds(s)) taperEnds(s, maxH);
-  if (s.ov > 0) {
-    const capL = s.cap[s.ov], capR = s.cap[s.ov + s.inner - 1];
-    const drop = STABLE_SLOPE * 1.2;
-    for (let k = 1; k <= s.ov; k++) {
-      s.cap[s.ov - k] = Math.max(capL * 0.3, capL - k * drop);
-      s.cap[s.ov + s.inner - 1 + k] = Math.max(capR * 0.3, capR - k * drop);
-    }
-  }
+  taperEnd(s, lenL, false);
+  taperEnd(s, lenR, true);
 }
 
 /**
- * A surface whose ends stand free in the open: the Mac Dock (a taskbar with rounded ends,
- * shorter than the screen). The Windows taskbar runs edge to edge, and window ledges have
- * their own cornices, so neither tapers.
+ * A surface whose ends stand free in the open: every window top, and the Mac Dock (a
+ * taskbar with rounded ends, shorter than the screen). The Windows taskbar runs edge to
+ * edge and keeps its full height to the screen edges.
  */
 export function hasFreeEnds(s: SnowSurface): boolean {
-  return s.kind === 'taskbar' && s.cornerR > 0;
+  return s.kind === 'window' || (s.kind === 'taskbar' && s.cornerR > 0);
 }
 
 /** Height (px) of the small rounded tip a free-standing drift finishes in. */
 export const END_TIP = 2.5;
 
+/** At full wind the windward end of a window drift tapers this much longer (scoured). */
+const WIND_SCOUR = 0.8;
+
 /**
  * Length (columns) over which a free end rises from its tip to the full drift: as short as
- * snow can hold (the ramp's steepest part stays within the mound share of the angle of
- * repose, so relaxation never fights it), at most 30 % of the ledge from each end.
+ * snow can hold (the ramp's steepest part stays within the taper share of the angle of
+ * repose, so relaxation never fights it), at most 30 % of the Dock or 45 % of a window
+ * from each end (a narrow window's drift is then one rounded dome).
  */
 export function endTaperCols(s: SnowSurface, maxH: number): number {
-  const need = Math.ceil((1.5 * Math.max(0, maxH - END_TIP)) / MOUND_SLOPE);
-  return Math.max(3, Math.min(need, Math.floor(s.inner * 0.3)));
+  const need = Math.ceil((1.5 * Math.max(0, maxH - END_TIP)) / TAPER_SLOPE);
+  return Math.max(3, Math.min(need, taperRoom(s)));
+}
+
+function taperRoom(s: SnowSurface): number {
+  return Math.floor(s.cols * (s.kind === 'window' ? 0.45 : 0.3));
 }
 
 /**
- * Free ends, the way snow ends on a real ledge: the full drift rolls over a soft shoulder,
- * thins out along a gentle slope and finishes in a small rounded tip at the very edge, not
- * a full-height wall. Shoulder and toe are a smoothstep (no kink where the taper meets the
- * level drift); the last few pixels are a quarter circle of radius END_TIP.
+ * Drift height a window can carry: a narrow window has no room for the full taper on both
+ * ends, so it holds a lower drift instead of a steep one (no wall at the ends).
+ * Other surfaces keep the requested height.
  */
-function taperEnds(s: SnowSurface, maxH: number): void {
-  const len = endTaperCols(s, maxH) * COLUMN;
-  for (let i = 0; i < s.inner; i++) {
-    const d = Math.min(i + 0.5, s.inner - i - 0.5) * COLUMN;   // px from the nearer end
+function fitHeight(s: SnowSurface, maxH: number): number {
+  if (s.kind !== 'window') return maxH;
+  const room = Math.max(3, taperRoom(s));
+  return Math.min(maxH, END_TIP + (room * TAPER_SLOPE) / 1.5);
+}
+
+/**
+ * One free end, the way snow ends on a real ledge: the full drift rolls over a soft
+ * shoulder, thins out along a gentle slope and finishes in a small rounded tip at the very
+ * edge, not a full-height wall. Shoulder and toe are a smoothstep (no kink where the taper
+ * meets the level drift); the last few pixels are a quarter circle of radius END_TIP.
+ */
+function taperEnd(s: SnowSurface, lenCols: number, right: boolean): void {
+  const len = lenCols * COLUMN;
+  for (let c = 0; c < s.cols; c++) {
+    const d = (right ? s.cols - c - 0.5 : c + 0.5) * COLUMN;   // px from this end
     if (d >= len) continue;
-    const c = i + s.ov;
     const full = s.cap[c];
     const tip = Math.min(END_TIP, full);
     const u = d / len;
@@ -310,7 +288,7 @@ function move(s: SnowSurface, from: number, to: number, t: number): void {
 
 /**
  * Angle-of-repose relaxation of the snow surface (snow sliding off a steep
- * pile, into the cornice and from there over the corner via overflow),
+ * pile toward the ends, and from there off the ledge via overflow),
  * followed by a gentle peak rounding. Both are mass conserving.
  */
 export function relax(s: SnowSurface, passes = 6): void {
@@ -332,11 +310,16 @@ export function relax(s: SnowSurface, passes = 6): void {
       }
     }
   }
+  // On a window ledge, rounding never lifts a neighbour over its cap: it would only push
+  // surplus back out of a settled drift, one grain every few seconds, forever.
+  const capped = s.kind === 'window', cap = s.cap;
   for (let j = 1; j < n - 1; j++) {
     const e = h[j];
     const avg = (h[j - 1] + h[j + 1]) * 0.5;
     if (e > avg && h[j] > 0) {
-      const r = Math.min(h[j], (e - avg) * ROUNDING);
+      let r = Math.min(h[j], (e - avg) * ROUNDING);
+      if (capped) r = Math.min(r, 2 * Math.max(0, Math.min(cap[j - 1] - h[j - 1], cap[j + 1] - h[j + 1])));
+      if (r <= 0) continue;
       const fr = h[j] > 0 ? s.fresh[j] * (r / h[j]) : 0;
       h[j] -= r; s.fresh[j] -= fr;
       h[j - 1] += r * 0.5; s.fresh[j - 1] += fr * 0.5;
@@ -367,8 +350,8 @@ export function thaw(s: SnowSurface, dt: number): number {
 }
 
 /**
- * Wind transport (saltation): loose fresh snow creeps downwind, building
- * leeward corner drifts and cornices. Snow only settles where the drift
+ * Wind transport (saltation): loose fresh snow creeps downwind toward the
+ * leeward end of the ledge. Snow only settles where the drift
  * still has room (a column already at its stable cap lets it bounce on), so
  * wind shapes the profile instead of pumping a constant overflow off the
  * leeward corner. `wind` in [-1, 1]. Mass conserving.
@@ -403,30 +386,29 @@ export function reshape(
   s: SnowSurface, left: number, top: number, width: number, cornerR: number,
   spills: Spill[],
 ): void {
-  const inner = Math.max(1, Math.ceil(width / COLUMN));
-  if (inner === s.inner) {
+  const cols = Math.max(1, Math.ceil(width / COLUMN));
+  if (cols === s.cols) {
     s.left = left; s.top = top; s.width = width;
     if (cornerR !== s.cornerR && (s.kind === 'window' || s.kind === 'taskbar')) { s.cornerR = cornerR; buildBase(s); }
     return;
   }
-  const oldLeft = s.left, oldTop = s.top, oldOv = s.ov, oldCols = s.cols;
+  const oldLeft = s.left, oldTop = s.top, oldCols = s.cols;
   const oh = s.h, of = s.fresh;
-  const cols = inner + 2 * s.ov;
   const h = new Float32Array(cols), fr = new Float32Array(cols);
   const used = new Uint8Array(oldCols);
   for (let c = 0; c < cols; c++) {
-    const wx = left + (c - s.ov + 0.5) * COLUMN;
-    const oc = Math.floor((wx - oldLeft) / COLUMN) + oldOv;
+    const wx = left + (c + 0.5) * COLUMN;
+    const oc = Math.floor((wx - oldLeft) / COLUMN);
     if (oc >= 0 && oc < oldCols && !used[oc]) {
       h[c] = oh[oc]; fr[c] = of[oc]; used[oc] = 1;
     }
   }
   for (let oc = 0; oc < oldCols; oc++) {
     if (!used[oc] && oh[oc] > 0) {
-      spills.push({ x: oldLeft + (oc - oldOv + 0.5) * COLUMN, y: oldTop - oh[oc], mass: oh[oc] });
+      spills.push({ x: oldLeft + (oc + 0.5) * COLUMN, y: oldTop - oh[oc], mass: oh[oc] });
     }
   }
-  s.left = left; s.top = top; s.width = width; s.inner = inner; s.cols = cols;
+  s.left = left; s.top = top; s.width = width; s.cols = cols;
   s.cornerR = s.kind === 'window' || s.kind === 'taskbar' ? cornerR : 0;
   s.h = h; s.fresh = fr;
   s.cap = new Float32Array(cols);

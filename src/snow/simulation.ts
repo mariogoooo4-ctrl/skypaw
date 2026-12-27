@@ -1,7 +1,7 @@
 import {
   COLUMN, MAX_FLAKES, MAX_LOOSE, MAX_BALLS, DEPOSITION, WIN_MAX_FRAC, GROUND_MAX_FRAC,
   LAND_SLACK, FINE_PRECIP, LOOSE_GRAVITY, POWDER_GRAVITY, SETTLE_SPEED,
-  CHUNK_BREAK_SPEED, AVALANCHE_T, SURFACE_ID_GROUND, SURFACE_ID_TASKBAR, CORNER_RADIUS, REPOSE,
+  CHUNK_BREAK_SPEED, AVALANCHE_T, SURFACE_ID_GROUND, SURFACE_ID_TASKBAR, CORNER_RADIUS, MAC_CORNER_RADIUS, REPOSE,
 } from './constants.ts';
 import {
   createSurface, buildCaps, deposit, depositPrecip, take, relax, compact, thaw, windDrift, reshape,
@@ -34,6 +34,9 @@ export const MAX_PARKED = 64;
  * instant is rare, and its snow then simply leaves with the windows instead of falling).
  */
 export const DESK_SWITCH_MIN = 3;
+/** Size (h-units) of the grains a window ledge sheds when it carries more than its cap. */
+const SHED_GRAIN = 1.5;
+
 /** After a restore or a resume, a surface sheds nothing for this long (s): no spray, no calving. */
 export const CALM_S = 1.5;
 
@@ -125,7 +128,7 @@ const FALL_CLASS_DEPTH = [0.125, 0.375, 0.625, 0.875].map(q => Math.pow(q, 1.6))
 
 /**
  * ATMOS snow simulation: falling flakes, per-surface heightfields with
- * corner cornices, exposure/shelter map, loose snow, snowballs and cursor
+ * tapered free ends, exposure/shelter map, loose snow, snowballs and cursor
  * interaction. Pure TypeScript (no DOM), fixed-step, mass-accounted.
  */
 export class SnowSim implements BallHost {
@@ -334,7 +337,7 @@ export class SnowSim implements BallHost {
         }
       } else if (s.left !== w.left || s.top !== w.top || s.width !== width) {
         const ms = this.moveState.get(w.id);
-        const sameWidth = Math.max(1, Math.ceil(width / COLUMN)) === s.inner;
+        const sameWidth = Math.max(1, Math.ceil(width / COLUMN)) === s.cols;
         if (ms && sameWidth) {
           const dtm = nowSec - ms.t;
           if (dtm > 0.005 && dtm < 0.5) {
@@ -746,7 +749,7 @@ export class SnowSim implements BallHost {
 
     if (this.geometryDirty) this.rebuildGeometry();
 
-    // Caps (mound profile follows depth setting and quantised wind)
+    // Caps (drift profile follows depth setting and quantised wind)
     const windBucket = Math.round(this.windNorm * 10) / 10;
     for (const s of this.surfaceList) {
       const target = s.kind === 'window' ? H * WIN_MAX_FRAC * depthScale
@@ -846,11 +849,11 @@ export class SnowSim implements BallHost {
 
   private applySpills(s: SnowSurface, left: number, top: number, width: number, cornerR: number): void {
     const oldVis = s.vis;
-    const oldLeft = s.left, oldOv = s.ov;
+    const oldLeft = s.left;
     this.spills.length = 0;
     reshape(s, left, top, width, cornerR, this.spills);
     for (const sp of this.spills) {
-      const oc = Math.floor((sp.x - oldLeft) / COLUMN) + oldOv;
+      const oc = Math.floor((sp.x - oldLeft) / COLUMN);
       const visible = oc >= 0 && oc < oldVis.length && oldVis[oc] === 1;
       if (!visible || !this.loose.add(LOOSE_GRAIN, sp.x, sp.y, (this.rng() - 0.5) * 40, -10 - this.rng() * 20,
         1 + this.rng() * 1.4, sp.mass, 0.95)) {
@@ -891,8 +894,8 @@ export class SnowSim implements BallHost {
     }
     let minX = 0, maxX = this.viewW;
     for (const s of this.surfaceList) {
-      minX = Math.min(minX, s.left - s.ov * COLUMN);
-      maxX = Math.max(maxX, s.left + (s.inner + s.ov) * COLUMN);
+      minX = Math.min(minX, s.left);
+      maxX = Math.max(maxX, s.left + s.cols * COLUMN);
     }
     this.index.rebuild(this.surfaceList, Math.max(-4000, minX), Math.min(maxX, this.viewW + 4000));
     this.physics.markStaticDirty();
@@ -1046,40 +1049,36 @@ export class SnowSim implements BallHost {
       const c = fwd ? k : s.cols - 1 - k;
       const ex = s.h[c] - s.cap[c] - this.allowAt(s, c);
       if (ex <= 0.4 || !s.vis[c] || this.loose.full) continue;
-      const i = c - s.ov;
-      if (i >= 0 && i < s.inner) {
-        // Interior: excess flows to a neighbour that still has room; when the
-        // ledge is full there, it tumbles off the FRONT edge of the ledge and
-        // falls in front of the window (released just below the ledge line,
-        // so it can never land back on the same ledge).
-        const l = c > 0 ? s.cap[c - 1] - s.h[c - 1] : -Infinity;
-        const r = c + 1 < s.cols ? s.cap[c + 1] - s.h[c + 1] : -Infinity;
-        const to = l >= r ? c - 1 : c + 1;
-        const room = Math.max(l, r);
-        if (room > 0.05 && to >= 0 && to < s.cols) {
-          const m = take(s, c, Math.min(ex, room)); s.h[to] += m; s.fresh[to] += m;
-        } else if (s.kind !== 'ground' && !calm) {
-          const m = take(s, c, ex);
-          this.loose.add(LOOSE_GRAIN, colX(s, c) + (this.rng() - 0.5) * COLUMN, s.top + 1.5,
-            (this.rng() - 0.5) * 30 + this.windPx * 0.3, 20 + this.rng() * 40, 0.8 + this.rng() * 1.2, m, 0.95);
-          budget--;
+      // Excess flows to a neighbour that still has room; when the ledge is
+      // full there, it tumbles off the FRONT edge of the ledge as a small grain
+      // and falls in front of the window (released just below the ledge line,
+      // so it can never land back on the same ledge). At a window's tapered end
+      // this is how a drift that outgrows its tip loses the surplus: as small
+      // grains (about SHED_GRAIN each), never as one clump.
+      const l = c > 0 ? s.cap[c - 1] - s.h[c - 1] : -Infinity;
+      const r = c + 1 < s.cols ? s.cap[c + 1] - s.h[c + 1] : -Infinity;
+      const to = l >= r ? c - 1 : c + 1;
+      const room = Math.max(l, r);
+      if (room > 0.05 && to >= 0 && to < s.cols) {
+        const m = take(s, c, Math.min(ex, room)); s.h[to] += m; s.fresh[to] += m;
+      } else if (s.kind === 'window' && !calm) {
+        // The whole surplus leaves at once (the column is back at its cap, so a slow creep
+        // cannot tip it over again a moment later), split into small grains.
+        const n = Math.min(4, Math.ceil(ex / SHED_GRAIN));
+        const m = take(s, c, Math.min(ex, n * SHED_GRAIN));
+        for (let k = 0; k < n; k++) {
+          if (!this.loose.add(LOOSE_GRAIN, colX(s, c) + (this.rng() - 0.5) * COLUMN, s.top + 1.5 + k * 0.7,
+            (this.rng() - 0.5) * 30 + this.windPx * 0.3, 20 + this.rng() * 40, 0.8 + this.rng() * 1.2, m / n, 0.95)) {
+            deposit(s, colX(s, c), m / n);
+          }
         }
-        continue;
+        budget--;
+      } else if (s.kind !== 'ground' && !calm) {
+        const m = take(s, c, ex);
+        this.loose.add(LOOSE_GRAIN, colX(s, c) + (this.rng() - 0.5) * COLUMN, s.top + 1.5,
+          (this.rng() - 0.5) * 30 + this.windPx * 0.3, 20 + this.rng() * 40, 0.8 + this.rng() * 1.2, m, 0.95);
+        budget--;
       }
-      // Cornice: it keeps loading (visibly bulging past its cap) and only
-      // calves once it carries a real load — an occasional clump sliding off
-      // the corner, not a constant trickle.
-      if (calm || ex < Math.max(2, s.cap[c] * 0.6)) continue;
-      const m = take(s, c, ex);
-      const n = Math.min(5, Math.max(1, Math.ceil(m / 1.5)));
-      const dir = i < 0 ? -1 : 1;
-      for (let k = 0; k < n; k++) {
-        if (!this.loose.add(LOOSE_GRAIN, colX(s, c) + dir * k * 0.8, surfaceY(s, c) + k * 0.6,
-          dir * (25 + this.rng() * 30), 10 + this.rng() * 20, 1 + this.rng() * 1.3, m / n, 0.95)) {
-          deposit(s, colX(s, c), m / n);
-        }
-      }
-      budget--;
     }
   }
 
@@ -1430,6 +1429,11 @@ export class SnowSim implements BallHost {
     }
   }
 
-  /** Default corner radius for a window (Windows 11 rounds unmaximised windows). */
-  static cornerRadiusFor(isMaximized: boolean): number { return isMaximized ? 0 : CORNER_RADIUS; }
+  /**
+   * Corner radius of a window's top corners: Windows 11 rounds floating windows by about
+   * 8 px, macOS by about 10 px; a maximized window has square corners.
+   */
+  static cornerRadiusFor(isMaximized: boolean, mac = false): number {
+    return isMaximized ? 0 : mac ? MAC_CORNER_RADIUS : CORNER_RADIUS;
+  }
 }

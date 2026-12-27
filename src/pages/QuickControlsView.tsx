@@ -37,6 +37,7 @@ import { AMOUNTS, AMOUNT_LABELS, amountOf } from '../data/amount';
 import { readDesktopConfig, DESKTOP_CONFIG_KEY } from '../data/desktopState';
 import { objectPosition } from '../data/wallpaperFraming';
 import { useDisplayLayout } from '../hooks/useDisplayLayout';
+import { useWeatherMatchStatus } from '../hooks/useWeatherMatch';
 import {
   EFFECTS_STATE_EVENT, useTauriEvent,
   type AppSettingsSnapshot, type EffectsStatePayload,
@@ -90,6 +91,7 @@ function Thumb({ w, onClick }: { w: Wallpaper; onClick: () => void }) {
 
 export default function QuickControlsView() {
   const { effects, wallpaperId, sceneId, seasonState, scene, favorites, activeScene } = useCentralState();
+  const weatherLine = useWeatherMatchStatus().line;   // "Weather: Light snow, -2°" while the effects match the weather
   const [ui, setUi] = useState(loadQuickUi);
   const displays = useDisplayLayout();
   const [globalOn, setGlobalOn] = useState(true);
@@ -251,7 +253,7 @@ export default function QuickControlsView() {
                   </button>
                 )}
               </span>
-              <span className="qc3-hint">{season ? `Arrows: more ${SEASON_DEFS[season].name.toLowerCase()} looks` : 'Arrows: more looks'}</span>
+              <span className="qc3-hint">{weatherLine ?? (season ? `Arrows: more ${SEASON_DEFS[season].name.toLowerCase()} looks` : 'Arrows: more looks')}</span>
             </div>
           </div>
 

@@ -1,0 +1,32 @@
+/* Match the weather outside + "Use my location" (WeatherTimeWidget.tsx, WeatherMatchSetting.tsx).
+   Uses the hub tokens (hub.css) so it follows the window's design. */
+
+/* Top bar: the small "Matching weather" chip next to the weather pill (one tap pauses / resumes). */
+.wxm-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--hb-line2); background: none; color: var(--hb-t3); font: 600 12px var(--font); cursor: pointer; white-space: nowrap;
+}
+.wxm-chip:hover { background: var(--hb-card2); color: var(--hb-t1); }
+.wxm-chip.on { border-color: var(--hb-acc-border); background: var(--hb-acc-dim); color: var(--hb-t1); }
+.wxm-chip.on svg { color: var(--hb-t2); }
+.wxm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hb-ok); box-shadow: 0 0 0 3px rgba(76, 195, 138, 0.18); }
+@media (max-width: 1240px) { .wxm-chip-text { display: none; } .wxm-chip { padding: 0 9px; } }
+
+/* Setup panel: the calm first-time offer and the "Use my location" row. */
+.wxm-offer { display: grid; gap: 8px; padding: 12px; border-radius: var(--hb-r-set); border: 1px solid var(--hb-line2); background: var(--hb-bg); }
+.wxm-offer-text { display: flex; gap: 8px; margin: 0; font: 13px/18px var(--font); color: var(--hb-t1); }
+.wxm-offer-text svg { flex: none; margin-top: 2px; color: var(--hb-acc); }
+.wxm-offer-note, .wxm-locate-note { margin: 0; font: 12px/16px var(--font); color: var(--hb-t3); }
+.wxm-offer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.wxm-locate-row { display: grid; justify-items: start; gap: 6px; }
+.wxm-locate { display: inline-flex; align-items: center; gap: 6px; }
+.wxm-locate svg { color: var(--hb-acc); }
+
+/* Settings: the location line under the switch. */
+.wxm-where { display: inline-flex; align-items: center; gap: 5px; }
+.wxm-where svg { color: var(--hb-acc); flex: none; }
+
+@media (forced-colors: active) {
+  .wxm-chip.on { outline: 2px solid Highlight; }
+  .wxm-dot { forced-color-adjust: none; background: Highlight; }
+}

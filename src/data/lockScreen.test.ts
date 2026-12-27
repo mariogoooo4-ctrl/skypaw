@@ -211,3 +211,15 @@ test('lock screen runner: listeners hear every change and can unsubscribe', asyn
   await h.sync.idle();
   assert.equal(n, before);
 });
+
+test('lock screen: the one-time offer shows only when it can help', async () => {
+  const { shouldOfferLockScreen } = await import('./lockScreen.ts');
+  const base = { supported: true, enabled: false, done: false, ready: true, wallpaperId: 'snow-on-seventh' };
+  assert.equal(shouldOfferLockScreen(base), true);
+  assert.equal(shouldOfferLockScreen({ ...base, supported: null }), false, 'not before the system answered');
+  assert.equal(shouldOfferLockScreen({ ...base, supported: false }), false, 'unsupported system');
+  assert.equal(shouldOfferLockScreen({ ...base, enabled: true }), false, 'already on');
+  assert.equal(shouldOfferLockScreen({ ...base, done: true }), false, 'answered once: never again');
+  assert.equal(shouldOfferLockScreen({ ...base, ready: false }), false, 'not in the first moments');
+  assert.equal(shouldOfferLockScreen({ ...base, wallpaperId: null }), false, 'no Skypaw wallpaper on the desktop');
+});

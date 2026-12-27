@@ -262,3 +262,11 @@ export function createLockScreenSync(d: SyncDeps): LockScreenSync {
     async idle() { while (running) await running; },
   };
 }
+
+/** localStorage: the one-time lock-screen offer was answered ('done'). */
+export const LOCK_OFFER_KEY = 'skypaw-lock-screen-offer';
+
+/** The one-time offer shows only where it can work, while the option is off and a wallpaper is on the desktop. */
+export function shouldOfferLockScreen(o: { supported: boolean | null; enabled: boolean; done: boolean; ready: boolean; wallpaperId: string | null }): boolean {
+  return o.supported === true && !o.enabled && !o.done && o.ready && !!o.wallpaperId;
+}

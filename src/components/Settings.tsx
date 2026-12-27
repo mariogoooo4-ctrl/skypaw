@@ -21,6 +21,7 @@ import Switch from './Switch';
 import UpdatesSection from './UpdatesSection';
 import { WeatherSetup, useWeather } from './WeatherTimeWidget';
 import LockScreenSetting from './LockScreenSetting';
+import WeatherMatchSetting from './WeatherMatchSetting';
 
 interface SettingsProps {
   devDiagnostics: boolean;
@@ -172,6 +173,7 @@ export default function Settings(p: SettingsProps) {
           <Switch on={p.quickControls} label="Show the Skypaw button on the desktop" onToggle={() => p.onQuickControlsChange(!p.quickControls)} />
         </Row>
         <WeatherRow startEditing={p.focus === 'weather'} />
+        <WeatherMatchSetting />
         <LockScreenSetting />
       </section>
       <UpdatesSection />

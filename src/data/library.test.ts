@@ -1,5 +1,5 @@
 /**
- * Library — easier switching, My wallpapers (add, create, edit, delete, reorder), sorting and
+ * Library — easier switching, My wallpapers (add, edit, delete, reorder), sorting and
  * favourites. Pure logic is tested directly; components, styles and the Tauri configuration get
  * source-level guards (the node runner has no DOM).
  */
@@ -8,14 +8,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   EMPTY_USER_LIBRARY, STILL_PROFILE, TITLE_MAX, addUserWallpaper, cleanTitle, expiredTrash, fileNameOf, forgetTrash, isUserWallpaperId,
-  moveId, moveUserWallpaper, parseFileName, parseUserLibrary, parseUserWallpaper, profilesForSeason, recoverFromFiles, renameUserWallpaper,
+  moveId, moveUserWallpaper, parseFileName, parseUserLibrary, parseUserWallpaper, recoverFromFiles, renameUserWallpaper,
   restoreUserWallpaper, sceneEntries, titleFromFileName, toWallpaper, trashUserWallpaper, updateUserWallpaper, type UserWallpaper,
 } from './userWallpapers.ts';
 import { SORT_MODES, canReorder, isSortMode, loadSortMode, persistSortMode, sortIds, LS_BROWSE_SORT, type SortContext } from './librarySort.ts';
 import { shuffleWallpaper, stepPool, stepWallpaper, type StepItem } from './wallpaperStep.ts';
 import * as lib from './libraryState.ts';
 import { buildRows } from './browseRows.ts';
-import { applyTone, averageColor, dragFocal, fitWithin, isNeutralTone, previewFrame, screenTarget, skyCss, skyStops, toneMultipliers, zoomCrop, SKY_PRESETS } from './imageMath.ts';
+import { applyTone, averageColor, dragFocal, fitWithin, isNeutralTone, previewFrame, toneMultipliers, zoomCrop } from './imageMath.ts';
 import { coverFrame } from './wallpaperFraming.ts';
 import { isQuickAction, reduceEffects } from './quickActions.ts';
 import { EFFECT_DEFAULTS, normalizeEffects } from './effectsState.ts';
@@ -132,7 +132,10 @@ test('my wallpapers: a library wallpaper with its season and effects, found by t
   // Before registration: unknown ids get the open profile and no season.
   assert.equal(seasonOfWallpaper(w.id), null);
   setRuntimeWallpaperScenes(sceneEntries({ ...EMPTY_USER_LIBRARY, items: [w, still] }));
-  assert.equal(profileForWallpaper(w.id).id, 'winter-night');
+  // Changed with the effects picker: a picture with effects gets a profile built from its chosen effects
+  // (here migrated from the 1.1.0 'winter-night' profile: its default look, Snow + Starfall).
+  assert.equal(profileForWallpaper(w.id).id, 'own:uw-winter000000:snow+starfall');
+  assert.deepEqual(profileForWallpaper(w.id).compatible, ['snow', 'starfall']);
   assert.equal(seasonOfWallpaper(w.id), 'winter');
   assert.equal(profileForWallpaper(still.id).id, 'open', 'No effects');
   assert.equal(seasonOfWallpaper(still.id), 'autumn', 'the chosen season stays, even without effects');
@@ -140,10 +143,6 @@ test('my wallpapers: a library wallpaper with its season and effects, found by t
   assert.equal(profileForWallpaper('winter-lake').id, 'winter-night', 'a built-in is never re-assigned');
   setRuntimeWallpaperScenes([]);
   assert.equal(seasonOfWallpaper(w.id), null);
-  // Each season offers its own profiles plus "No effects"; Any offers the season-less ones.
-  assert.deepEqual(profilesForSeason('winter'), ['winter-night', STILL_PROFILE]);
-  assert.ok(profilesForSeason('summer').includes('summer-night') && !profilesForSeason('summer').includes('winter-night'));
-  assert.deepEqual(profilesForSeason('any'), ['rainy-city', 'coastal-night', STILL_PROFILE]);
 });
 
 // ── Sorting ───────────────────────────────────────────────────────────────────
@@ -278,11 +277,9 @@ test('picture maths: downscale to 3840 keeping the aspect, zoom crop around the 
   const f = dragFocal({ x: 0.5, y: 0.5 }, 100, 0, { w: 400, h: 300 }, 2);
   assert.ok(Math.abs(f.x - 0.375) < 1e-9 && f.y === 0.5);
   assert.deepEqual(dragFocal({ x: 0.01, y: 0.99 }, 1000, -1000, { w: 100, h: 100 }, 1), { x: 0, y: 1 }, 'clamped');
-  assert.deepEqual(screenTarget(2560, 1440, 1.5), { w: 3840, h: 2160 }, 'a generated sky at the screen resolution, ≤ 3840');
-  assert.deepEqual(screenTarget(1920, 1080, 1), { w: 1920, h: 1080 });
 });
 
-test('picture maths: tone multiplies channels (neutral is a no-op), average colour, sky presets', () => {
+test('picture maths: tone multiplies channels (neutral is a no-op), average colour', () => {
   assert.deepEqual(toneMultipliers({ brightness: 0, warmth: 0 }), [1, 1, 1]);
   const [r, g, b] = toneMultipliers({ brightness: 0, warmth: 50 });
   assert.ok(r > 1 && b < 1 && g >= 1, 'warmer: more red, less blue');
@@ -298,14 +295,6 @@ test('picture maths: tone multiplies channels (neutral is a no-op), average colo
   assert.ok(isNeutralTone({ brightness: 0.2, warmth: -0.3 }));
   assert.equal(averageColor([255, 0, 0, 255, 0, 0, 255, 255, 9, 9, 9, 0]), '#800080', 'transparent pixels do not count');
   assert.equal(averageColor([]), '#1a1e25');
-  assert.ok(SKY_PRESETS.length >= 6 && new Set(SKY_PRESETS.map(p => p.id)).size === SKY_PRESETS.length);
-  const dawn = SKY_PRESETS[0];
-  const stops = skyStops({ preset: dawn.id, top: dawn.top, bottom: dawn.bottom, style: dawn.style, glow: true });
-  assert.equal(stops[0].color, dawn.top);
-  assert.ok(stops.some(s => s.color === dawn.mid), 'the preset’s middle colour');
-  const custom = skyStops({ preset: dawn.id, top: '#000000', bottom: '#ffffff', style: 'linear', glow: false });
-  assert.deepEqual(custom.map(s => s.color), ['#000000', '#808080', '#ffffff'], 'own colours blend evenly');
-  assert.match(skyCss({ preset: 'x', top: '#000000', bottom: '#ffffff', style: 'radial', glow: false }), /^radial-gradient/);
 });
 
 // ── Quick Controls ♥ ─────────────────────────────────────────────────────────
@@ -358,10 +347,9 @@ test('ui: switching is one action everywhere in the main window (cards, Now show
   assert.match(css, /\.app-rc8 \.sheet-layer \{ bottom: var\(--nowbar-h\); \}/, 'sheets end above the bar');
 });
 
-test('ui: own wallpapers can be added (button, empty-state card, drop), created (sky), edited, deleted and reordered', () => {
+test('ui: own wallpapers can be added (button, empty-state card, drop), edited, deleted and reordered', () => {
   const b = src('components/Browse.tsx');
   assert.match(b, /Add wallpaper/);
-  assert.match(b, /Create a sky/);
   assert.match(b, /r\.kind === 'mine' \? <div className="look-strip add-strip">\{addCards\}<\/div>/, 'empty state in My wallpapers');
   assert.match(b, /label: 'Move earlier'/);
   assert.match(b, /label: 'Move later'/);
@@ -374,9 +362,9 @@ test('ui: own wallpapers can be added (button, empty-state card, drop), created 
   assert.match(app, /label: 'Undo'[\s\S]*restoreUserWallpaper/);
   assert.match(app, /That picture is on your desktop/, 'the wallpaper on the desktop is not deleted from under it');
   const cr = src('components/WallpaperCreator.tsx');
-  for (const t of ['type="range" min={ZOOM_MIN}', 'onPointerMove', "'Brightness'", "'Warmth'", 'SKY_PRESETS.map', 'type="color"', 'profilesForSeason(season)', 'Save and put on desktop'])
+  for (const t of ['type="range" min={ZOOM_MIN}', 'onPointerMove', "'Brightness'", "'Warmth'", '<EffectsPicker', 'reseasonPicks(p, s)', 'Save and put on desktop'])
     assert.ok(cr.includes(t), t);
-  assert.match(cr, /<LiveEffect effects=\{effects\}/, 'the live preview plays the chosen look');
+  assert.match(cr, /<LiveEffect effects=\{effects\} amount="medium" levels=\{levels\} \/>/, 'the live preview plays exactly the chosen effects, each at its amount');
   assert.match(cr, /!reduce && effects\.length > 0/, 'not with reduced motion');
   // HEIC is offered on a Mac only (WKWebView decodes it; WebView2 does not).
   assert.match(src('data/imagePipeline.ts'), /\.\.\.\(mac \? \['image\/heic', 'image\/heif', '\.heic', '\.heif'\] : \[\]\)/);

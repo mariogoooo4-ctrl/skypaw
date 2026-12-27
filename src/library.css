@@ -51,14 +51,13 @@
 .look-card.drop-after::before { right: -10px; }
 .look-card[draggable="true"] .look-media { cursor: grab; }
 
-/* My wallpapers: Add a picture / Create a sky */
+/* My wallpapers: Add wallpaper */
 .add-strip { display: grid; grid-auto-flow: column; gap: var(--row-gap); grid-auto-columns: calc((100% - (var(--per-view) - 1) * var(--row-gap)) / var(--per-view)); }
 .look-card.add-card { display: block; align-self: start; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
 .add-card-media {
   display: grid; place-content: center; justify-items: center; gap: 6px; aspect-ratio: 16 / 9; padding: 10px; border-radius: var(--hb-r-card);
   border: 1.5px dashed var(--hb-line2); background: var(--hb-card); color: var(--hb-acc); transition: background 140ms ease, border-color 140ms ease;
 }
-.add-card.sky .add-card-media { color: #ffc48a; background: linear-gradient(180deg, rgba(43, 58, 103, 0.55), rgba(246, 185, 137, 0.18)), var(--hb-card); }
 .add-card:hover .add-card-media { background-color: var(--hb-card2); border-color: var(--hb-acc-border); }
 .add-card:focus-visible { box-shadow: none !important; }
 .add-card:focus-visible .add-card-media { box-shadow: 0 0 0 2px var(--hb-bg), 0 0 0 4px var(--hb-acc); }
@@ -161,31 +160,42 @@
 .cr-range input[type="range"]:disabled { opacity: 0.45; cursor: default; }
 .cr-check { display: inline-flex; align-items: center; gap: 7px; font: 13px var(--font); color: var(--hb-t2); cursor: pointer; }
 .cr-check input { width: 16px; height: 16px; accent-color: var(--hb-accf); }
-.cr-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.cr-swatch {
-  position: relative; display: flex; align-items: flex-end; aspect-ratio: 16 / 10; padding: 6px 8px; border-radius: 8px; border: 2px solid transparent;
-  color: #fff; font: 600 12px/15px var(--font); text-align: left; cursor: pointer; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
-}
-.cr-swatch.on { border-color: var(--hb-acc); box-shadow: 0 0 0 2px var(--hb-pane) inset; }
-.cr-color { display: inline-flex; align-items: center; gap: 8px; font: 600 13px var(--font); color: var(--hb-t1); cursor: pointer; }
-.cr-color input[type="color"] { width: 36px; height: 30px; padding: 2px; border-radius: var(--hb-r-btn); border: 1px solid var(--hb-line2); background: var(--hb-card2); cursor: pointer; }
 .cr-form { display: grid; gap: 20px; min-width: 0; }
 .cr-field { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .cr-title { width: 100%; }
 .cr-seasons { display: flex; flex-wrap: wrap; gap: 6px; }
 .cr-seasons .season-chip { height: 32px; padding: 0 12px; font-size: 13px; }
-.cr-profiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.cr-profile {
-  display: grid; gap: 4px; padding: 10px 12px; border-radius: var(--hb-r-set); border: 1px solid var(--hb-line2); background: var(--hb-card);
-  color: var(--hb-t1); text-align: left; cursor: pointer; transition: background 120ms ease, border-color 120ms ease;
+/* Effects picker: the season's effects as toggle tiles, each with its amount when on */
+.cr-fx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 8px; }
+.cr-fx { display: grid; align-content: start; gap: 8px; padding: 8px; border-radius: var(--hb-r-set); border: 1px solid var(--hb-line2); background: var(--hb-card); transition: background 120ms ease, border-color 120ms ease; }
+.cr-fx.on { border-color: var(--hb-acc-border); background: var(--hb-acc-dim); }
+.cr-fx-toggle {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) 16px; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 2px;
+  border: 0; border-radius: 8px; background: none; color: var(--hb-t1); font: inherit; text-align: left; cursor: pointer;
 }
-.cr-profile:hover { background: var(--hb-card2); }
-.cr-profile.on { border-color: var(--hb-acc); background: var(--hb-acc-dim); }
-.cr-profile-name { font: 600 13.5px/18px var(--font); }
-.cr-profile-fx { display: inline-flex; gap: 4px; align-items: center; min-height: 16px; color: var(--hb-t2); font: 12px var(--font); }
-.cr-profile.on .cr-profile-fx { color: var(--hb-acc); }
-.cr-form .look-chip { background: var(--hb-card); height: 34px; }
-.cr-form .look-chip.on { background: var(--hb-accf); }
+.cr-fx-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--hb-card2); color: var(--hb-t2); }
+.cr-fx.on .cr-fx-icon { background: var(--hb-accf); color: #fff; }
+.cr-fx-name { font: 600 13.5px/18px var(--font); overflow-wrap: anywhere; }
+.cr-fx-check { display: grid; place-items: center; color: var(--hb-acc); }
+.cr-fx:not(.on):not(.blocked):hover { background: var(--hb-card2); }
+.cr-fx.blocked .cr-fx-toggle { cursor: not-allowed; color: var(--hb-t3); }
+.cr-fx.blocked .cr-fx-icon { opacity: 0.55; }
+.cr-fx-toggle:focus-visible, .cr-fx-level:focus-visible, .cr-fx-none:focus-visible { outline: 2px solid var(--hb-acc); outline-offset: 2px; box-shadow: none !important; }
+.cr-fx-why { font: 12px/16px var(--font); color: var(--hb-t3); padding: 0 2px; }
+.cr-fx-levels { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 2px; padding: 2px; border-radius: 8px; background: rgba(0, 0, 0, 0.22); }
+.cr-fx-level { height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--hb-t2); font: 600 12px var(--font); cursor: pointer; white-space: nowrap; }
+.cr-fx-level:hover { color: var(--hb-t1); }
+.cr-fx-level.on { background: var(--hb-accf); color: #fff; }
+.cr-fx-none {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 9px 12px; border-radius: var(--hb-r-set); border: 1px solid var(--hb-line2);
+  background: var(--hb-card); color: var(--hb-t1); text-align: left; cursor: pointer; font: inherit; transition: background 120ms ease, border-color 120ms ease;
+}
+.cr-fx-none:hover { background: var(--hb-card2); }
+.cr-fx-none.on { border-color: var(--hb-acc-border); background: var(--hb-acc-dim); }
+.cr-fx-sub { font: 12px var(--font); color: var(--hb-t2); }
+.cr-fx-other { display: grid; gap: 8px; }
+.cr-fx-other[hidden] { display: none; }
+.cr-fx-more { justify-self: start; }
 .cr-tone { gap: 10px; }
 .cr-tone legend { margin-bottom: 8px; padding: 0; }
 .cr-tone-reset { justify-self: start; }
@@ -201,7 +211,6 @@
 /* ── Small windows ── */
 @media (max-width: 1180px) {
   .nowbar-scope { display: none; }
-  .hub-page .add-btn.sky { display: none; }
 }
 @media (max-width: 1100px) {
   .cr-layout { grid-template-columns: minmax(0, 1fr); }
@@ -211,11 +220,16 @@
 @media (max-height: 700px) { .app-rc8 { --nowbar-h: 64px; } .nowbar-pic { width: 80px; height: 45px; } .nowbar-btn, .nowbar-fav { height: 40px; min-width: 40px; } .nowbar-fav { width: 40px; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .fav-chip, .add-card-media, .nowbar-btn, .nowbar-fav, .cr-profile { transition: none; }
+  .fav-chip, .add-card-media, .nowbar-btn, .nowbar-fav, .cr-fx, .cr-fx-none { transition: none; }
   .drop-layer { animation: none; }
   .cr-stage .live-fx { display: none; }
 }
 @media (forced-colors: active) {
-  .fav-chip.on, .nowbar-fav.on, .look-tool.look-heart.fav, .cr-profile.on, .cr-swatch.on { outline: 2px solid Highlight; }
+  .fav-chip.on, .nowbar-fav.on, .look-tool.look-heart.fav, .cr-fx.on, .cr-fx-none.on, .cr-fx-level.on { outline: 2px solid Highlight; }
+  .cr-fx.blocked .cr-fx-toggle { color: GrayText; }
   .nowbar, .drop-card { border: 1px solid CanvasText; }
 }
+
+/* Bottom cards (update ready, lock-screen offer) sit above the Now showing bar, not on its buttons. */
+.app-rc8 .update-banner-region { bottom: calc(var(--nowbar-h) + 14px); }
+.lock-offer-region { right: auto; left: 24px; }
