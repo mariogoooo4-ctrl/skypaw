@@ -66,7 +66,13 @@ test('atmosphere: rain ends at the ground line (taskbar top) with subtle splashe
   for (let i = 0; i < 600; i++) {
     a.step(DT);
     maxSplash = Math.max(maxSplash, a.splashes.n);
-    for (let k = 0; k < a.streaks.n; k++) if (!a.streaks.parked[k] && a.streaks.y[k] > 952.5) belowGround++;
+    // The drawn part of a streak runs from its tail to `vis` of its length (render.drawStreaks).
+    const st = a.streaks;
+    for (let k = 0; k < st.n; k++) {
+      if (st.parked[k]) continue;
+      const m = Math.hypot(st.vx[k], st.vy[k]) || 1, hy = st.vy[k] / m * st.len[k] / 2;
+      if (st.y[k] - hy + 2 * hy * st.vis[k] > 952.5) belowGround++;
+    }
   }
   assert.equal(belowGround, 0, 'no streak is drawn below the ground line');
   assert.ok(maxSplash > 0, 'ground splashes appear');

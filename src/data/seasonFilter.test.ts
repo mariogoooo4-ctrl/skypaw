@@ -26,10 +26,13 @@ test('counts per chip (a picture with no season only counts in All)', () => {
   assert.deepEqual(seasonCounts(items, seasonOf), { all: 5, winter: 2, spring: 1, summer: 0, autumn: 1 });
 });
 
-test('Browse shows the season chips and filters rows and search results', () => {
+test('the season rail opens each season; Browse filters its grid and search results', () => {
+  // Direction 2: the chips became the rail's places (a view per season, aria-current), same filter helpers.
+  const r = src('components/SeasonRail.tsx');
+  assert.match(r, /SEASON_KEYS\.map\(\(s, i\) =>/);
+  assert.match(r, /aria-current=\{on \? 'page' : undefined\}/);
   const b = src('components/Browse.tsx');
-  assert.match(b, /className="season-filter"/);
-  assert.match(b, /role="radiogroup" aria-label="Filter by season"/);
+  assert.match(b, /const filter: SeasonFilter = viewSeason\(view\);/);
   assert.match(b, /filterBySeason\(searchLooks\(q, wallpapers\), filter, seasonOf\)/);
   assert.match(b, /filterBySeason\(PICTURES, filter, seasonOf\)/);
 });

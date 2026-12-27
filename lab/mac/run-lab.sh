@@ -129,6 +129,24 @@ defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool tr
 "$PROBE" click $((X0+300)) $((T-3)); sleep 2; shot 15-after-click-on-pile
 "$PROBE" windows | grep '"owner":"Finder"' >>"$LOG"
 
+step "rain: relaunch with heavy rain (window corners, Dock ends, rain beside the Dock)"
+kill "$PID" 2>/dev/null; sleep 2; kill -9 "$PID" 2>/dev/null
+osascript -e 'tell application "Finder" to activate' \
+  -e 'tell application "Finder" to set bounds of front window to {360, 260, 1160, 700}' >>"$LOG" 2>&1
+SKYPAW_LAB=1 SKYPAW_LAB_HIDE_MAIN=1 SKYPAW_LAB_ACTIONS='[{"type":"season","id":"autumn"},{"type":"effect","key":"snow","enabled":false},{"type":"effect","key":"autumnLeaves","enabled":false},{"type":"effect","key":"rain","enabled":true},{"type":"amount","amount":"heavy"}]' \
+  "$BIN" >"$OUT/app-rain.log" 2>&1 &
+PID=$!
+sleep 45; shot 20-rain
+GL2=${GL:-600}; GR2=${GR:-2400}
+DL=$(echo "$GL2/$SCALE" | bc); DR=$(echo "$GR2/$SCALE" | bc)
+screencapture -x -t jpg -R $((DL-120)),$((T-90)),300,160 "$OUT/21-rain-dock-left.jpg" 2>>"$LOG"
+screencapture -x -t jpg -R $((DR-180)),$((T-90)),300,160 "$OUT/22-rain-dock-right.jpg" 2>>"$LOG"
+if [ -n "$WY" ]; then
+  screencapture -x -t jpg -R $((WX-60)),$((WY-60)),240,140 "$OUT/23-rain-window-corner-left.jpg" 2>>"$LOG"
+  screencapture -x -t jpg -R $((WX+WW-180)),$((WY-60)),240,140 "$OUT/24-rain-window-corner-right.jpg" 2>>"$LOG"
+fi
+grep -ci 'error\|panic' "$OUT/app-rain.log" >>"$LOG"
+
 step "done"
 kill "$PID" 2>/dev/null; sleep 2; kill -9 "$PID" 2>/dev/null
 grep -c '\[lab-js\]' "$OUT/app.log" >>"$LOG"

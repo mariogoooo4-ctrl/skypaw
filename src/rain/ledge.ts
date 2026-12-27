@@ -13,6 +13,7 @@ import {
   CELL, MAX_LEDGE_BEADS, BEAD_R0, BEAD_R1, DOME_SLOPE, TILT_RANGE, ROUGHNESS, ROUGH_WAVELENGTH,
 } from './constants.ts';
 import type { VisibleRect } from '../data/occlusion.ts';
+import { cornerSlope, edgeFullyOpen } from './edges.ts';
 
 export const beadRadius = (vol: number): number => BEAD_R0 * Math.cbrt(Math.max(vol, 0)) + BEAD_R1;
 
@@ -50,6 +51,12 @@ export interface LedgeSurface {
   /** Screen position of the window's top-left (CSS px) and its width. */
   left: number; top: number; width: number;
   z: number;
+  /** Radius of the window's rounded top corners (0 = square, e.g. maximized). */
+  radius: number;
+  /** Visible parts of the edge band (screen CSS px), as the occlusion engine gave them. */
+  edge: readonly VisibleRect[];
+  /** No window in front touches the band: nothing needs clipping when it is drawn. */
+  open: boolean;
   cols: number;
   /** 1 where the top frame is visible (not covered by a window in front). */
   vis: Uint8Array;
@@ -100,10 +107,10 @@ function buildSlope(s: LedgeSurface): void {
   }
 }
 
-export function createLedge(id: number, left: number, top: number, width: number, z: number): LedgeSurface {
+export function createLedge(id: number, left: number, top: number, width: number, z: number, radius = 0): LedgeSurface {
   const cols = Math.max(1, Math.ceil(width / CELL));
   const s: LedgeSurface = {
-    id, left, top, width, z, cols,
+    id, left, top, width, z, radius, edge: [], open: true, cols,
     vis: new Uint8Array(cols), anyVisible: false, visCount: 0,
     slope: new Float32Array(0), slopeSum: new Float64Array(0),
     tilt: hash(id, -7) * TILT_RANGE,
@@ -128,7 +135,8 @@ export function slopeOver(s: LedgeSurface, x: number, half: number): number {
   const c0 = Math.max(0, Math.min(s.cols - 1, Math.floor((x - half) / CELL)));
   const c1 = Math.max(0, Math.min(s.cols - 1, Math.floor((x + half) / CELL)));
   const rough = (s.slopeSum[c1 + 1] - s.slopeSum[c0]) / (c1 - c0 + 1);
-  return shape + rough / (1 + (half / 7) * (half / 7));
+  // Rounded corners: the frame curves down at its ends, so water there runs off.
+  return shape + rough / (1 + (half / 7) * (half / 7)) + cornerSlope(s.width, s.radius, x);
 }
 
 /**
@@ -149,6 +157,8 @@ export function updateLedgeVisibility(s: LedgeSurface, edge: readonly VisibleRec
   }
   s.anyVisible = any;
   s.visCount = n;
+  s.edge = edge;
+  s.open = edgeFullyOpen(edge);
 }
 
 /** Window resized: keep water where it was; anything beyond the new right edge gathers at the right corner. */

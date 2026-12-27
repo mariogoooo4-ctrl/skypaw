@@ -22,6 +22,8 @@ import { useWindowTracker } from '../hooks/useWindowTracker';
 import { LargeWindowDetector, regionsFor } from '../data/largeWindow';
 import { useDisplayLayout, useTaskbarRect } from '../hooks/useDisplayLayout';
 import { loadState, type EffectsState } from '../data/effectsState';
+import { IS_MAC } from '../data/platform';
+import { dockCornerRadius } from '../snow/constants';
 import {
   OVERLAY_CONFIG_EVENT, EFFECTS_STATE_EVENT, useTauriEvent,
   type OverlayConfigEnvelope, type EffectsStatePayload, type AppSettingsSnapshot,
@@ -98,9 +100,16 @@ export default function DesktopRain() {
     atmos.setSuspended(regionsFor(suspendedIdx, displays, origin, dpr));
   }, [atmos, suspendedIdx, displays, origin]);
 
+  // The taskbar / Dock is the ground: rain ends exactly on its top. The Mac Dock is a
+  // shorter bar with rounded ends; beside it the rain falls on to the bottom of the screen.
   useEffect(() => {
     const dpr = window.devicePixelRatio || 1;
-    atmos.setGround(taskbar ? (taskbar[1] - origin.y) / dpr : null);
+    const top = taskbar ? (taskbar[1] - origin.y) / dpr : 0;
+    // A taskbar at the top of the screen is no ground (the rain would end in the sky).
+    if (!taskbar || top < window.innerHeight * 0.5) { atmos.setGroundRect(null); return; }
+    const left = (taskbar[0] - origin.x) / dpr, right = (taskbar[2] - origin.x) / dpr;
+    const h = (taskbar[3] - taskbar[1]) / dpr;
+    atmos.setGroundRect({ left, top, right, cornerR: IS_MAC ? dockCornerRadius(h) : 0 });
   }, [atmos, taskbar, origin]);
 
   useEffect(() => {

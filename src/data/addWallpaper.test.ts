@@ -92,8 +92,8 @@ test('ui: "Create a sky" is gone; Add wallpaper offers the effects picker; App p
   }
   for (const f of readdirSync(new URL('../data/', import.meta.url)).filter(n => /\.ts$/.test(n) && !/\.test\.ts$/.test(n)))
     assert.ok(!/SKY_PRESETS|exportSky|drawSky|skyCss|skyStops/.test(src(`data/${f}`)), `data/${f}: the sky generator is removed`);
-  const b = src('components/Browse.tsx');
-  assert.match(b, /<IconImagePlus size=\{16\} \/> Add wallpaper/);
+  // Direction 2: the Add wallpaper button moved from Browse's toolbar to the foot of the season rail.
+  assert.match(src('components/SeasonRail.tsx'), /<IconImagePlus size=\{16\} \/><span className="srail-add-label" aria-hidden>Add wallpaper<\/span>/);
   const cr = src('components/WallpaperCreator.tsx');
   assert.match(cr, /export type CreatorStart =\n  \| \{ mode: 'photo'; file: File \}\n  \| \{ mode: 'edit'; id: string \};/, 'add a picture or edit one');
   assert.match(cr, /seasonEffects\(season\)/, 'the season’s effects first');

@@ -1,11 +1,16 @@
 /**
- * Browse (RC8, design/UX_SIMPLIFY.md §4) — the only page of the main window.
- *   Hero: what is on the desktop now, with Look, Amount, Pause, Play with snow, Save this mix.
- *   Toolbar: season chips (RC9), the Favorites filter with its count, Sort, and Add wallpaper.
- *   Rows: favourites first, My wallpapers, the calendar season, recently used, the other seasons,
- *   any-season pictures, collections and My mixes. A click on a card puts that look on the desktop
- *   at once (Undo in the toast); ⓘ opens Details. Search (Ctrl+K in the top bar) replaces the rows.
- *   Now showing (bottom bar): ◀ Shuffle ▶ and ♥ for the wallpaper on the desktop, on every view.
+ * Browse (RC8, design/UX_SIMPLIFY.md §4; Direction 2 · season rail + player bar) — the content of
+ * the main window: the view the season rail opened (src/data/shellView.ts).
+ *   All looks: the short hero banner (what is on the desktop, Play with snow, Save this mix, Details),
+ *   the view header with Sort, then the rows: favourites first, My wallpapers, the calendar season,
+ *   recently used, the other seasons, any-season pictures, collections and My mixes.
+ *   A season, Favorites, My wallpapers, My mixes: the view's header (name, count, Sort), then a grid.
+ *   A click on a card puts that look on the desktop at once (Undo in the toast); ⓘ opens Details.
+ *   Search (Ctrl+K in the rail) replaces the view with one result grid (within the open season).
+ *   The player bar (bottom, every view): Now showing, Look, Amount, Pause, ◀ Shuffle ▶ through the
+ *   open view, and ♥ for the wallpaper on the desktop.
+ *   My wallpapers (the rail's view) is MyWallpapers.tsx: filters (season, effect, tag), search by
+ *   tag, and Select for deleting or changing many at once.
  * Keys: ← / → step to the previous / next wallpaper (or move between cards when one has focus),
  * Enter puts the focused card on, F toggles the favourite (focused card, else the desktop's).
  */
@@ -17,27 +22,34 @@ import { EFFECT_KEYS, type EffectKey, type SavedConfig } from '../data/effectsSt
 import { buildRows, searchLooks, ROW_LIMIT, type LookRowData, type RowKind } from '../data/browseRows';
 import { calendarSeason } from '../data/hubFacets';
 import { mixWallpaper } from '../data/mixes';
-import { SEASON_FILTERS, filterBySeason, seasonCounts, type SeasonFilter } from '../data/seasonFilter';
+import { filterBySeason, type SeasonFilter } from '../data/seasonFilter';
 import { SORT_LABELS, SORT_MODES, canReorder, isSortMode, loadSortMode, persistSortMode, sortIds, type SortMode, type SortContext } from '../data/librarySort';
 import { shuffleWallpaper, stepPool, stepWallpaper } from '../data/wallpaperStep';
-import { AMOUNT_LABELS, type Amount } from '../data/amount';
+import type { Amount } from '../data/amount';
 import type { UserLibrary } from '../data/userWallpapers';
 import { SEASON_DEFS, seasonOfWallpaper } from '../scene/seasonExperience';
 import { sceneEffectKeys } from '../scene/profiles';
 import { lookIdOf, visibleLooks } from '../scene/looks';
 import { SEASON_UI } from './seasonUi';
 import { EFFECT_ICON } from './seasonUi';
-import { IconHeart, IconHeartFilled, IconImagePlus, IconMore, IconPencil, IconSort, IconTrash } from './Icons';
+import { IconClose, IconGrid, IconHeart, IconHeartFilled, IconImagePlus, IconLayers, IconMore, IconPencil, IconSort, IconTrash } from './Icons';
 import Hero from './Hero';
 import LookCard from './LookCard';
 import LookRow from './LookRow';
 import Mascot from './Mascot';
-import NowBar from './NowBar';
+import PlayerBar from './PlayerBar';
 import PopMenu, { type MenuEntry } from './PopMenu';
 import WallpaperImage from './WallpaperImage';
+import { countWords, viewName, viewSeason, type ShellView } from '../data/shellView';
+import MyWallpapers, { type Notice } from './MyWallpapers';
 
 export interface BrowseProps {
   search: string;
+  /** The view the season rail opened. */
+  view: ShellView;
+  onClearSearch: () => void;
+  /** The player bar's Fine-tune…: Settings › Fine-tune. */
+  onFineTune: () => void;
   library: LibraryAPI;
   /** The user's own wallpapers (re-renders Browse when they change). */
   userLibrary: UserLibrary;
@@ -56,6 +68,11 @@ export interface BrowseProps {
   onEditUser: (id: string) => void;
   onDeleteUser: (id: string) => void;
   onMoveUser: (id: string, toIndex: number) => void;
+  /** My wallpapers › Select: delete many with one Undo; short notes (toasts) for bulk changes. */
+  onDeleteUsers: (ids: string[]) => void;
+  onNotify: (n: Notice) => void;
+  /** Open another view of the rail (the My wallpapers row's Select / Filter & manage). */
+  onOpenView: (v: ShellView) => void;
 }
 
 const seasonOf = (id: string) => seasonOfWallpaper(id);
@@ -64,20 +81,23 @@ const typing = (t: EventTarget | null) => {
   return !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 };
 
-export default function Browse({ search, library, userLibrary: userLib, effectsAPI: fx, amount, applyingId, mixName, onApply, onDetails, onDeleteCollection, onDeleteMix, onAmount, onSaveMix,
-  onAddPicture, onEditUser, onDeleteUser, onMoveUser }: BrowseProps) {
+export default function Browse({ search, view, onClearSearch, onFineTune, library, userLibrary: userLib, effectsAPI: fx, amount, applyingId, mixName, onApply, onDetails, onDeleteCollection, onDeleteMix, onAmount, onSaveMix,
+  onAddPicture, onEditUser, onDeleteUser, onMoveUser, onDeleteUsers, onNotify, onOpenView }: BrowseProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [filter, setFilter] = useState<SeasonFilter>('all');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  // Direction 2: the rail's view replaces the season chips and the Favorites filter (same rules, same helpers).
+  const filter: SeasonFilter = viewSeason(view);
+  const favoritesOnly = view === 'favorites';
   const [sort, setSortState] = useState<SortMode>(loadSortMode);
   const setSort = (m: SortMode) => { setSortState(m); persistSortMode(m); };
+  // My wallpapers as a page of its own (filters, Select), or null: the rows.
+  const [mine, setMine] = useState<null | { selecting: boolean }>(null);
   const [renaming, setRenaming] = useState<{ kind: 'collection' | 'mix'; id: string; name: string } | null>(null);
   const toggle = (id: string) => setExpanded(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   // The library list includes the user's own wallpapers (updated in place; userLib changes with them).
-  const { byId, AVAILABLE, PICTURES, COUNTS } = useMemo(() => {
+  const { byId, AVAILABLE, PICTURES } = useMemo(() => {
     const pics = wallpapers.filter(w => !!thumbOf(w));
-    return { byId: new Map(wallpapers.map(w => [w.id, w])), AVAILABLE: new Set(wallpapers.map(w => w.id)), PICTURES: pics, COUNTS: seasonCounts(pics, seasonOf) };
+    return { byId: new Map(wallpapers.map(w => [w.id, w])), AVAILABLE: new Set(wallpapers.map(w => w.id)), PICTURES: pics };
   }, [userLib]);
   const userIds = useMemo(() => userLib.items.map(w => w.id), [userLib]);
   const addedAt = useMemo(() => new Map(userLib.items.map(w => [w.id, w.createdAt])), [userLib]);
@@ -123,7 +143,8 @@ export default function Browse({ search, library, userLibrary: userLib, effectsA
   }, [rows, byId]);
 
   // ── Stepping (Now showing ◀ ▶, Shuffle, ← →): what Browse shows, else Quick Controls' rule ──
-  const pool = stepPool(filter, favoritesOnly, seasonOf, id => favSet.has(id));
+  const mineSet = useMemo(() => new Set(userIds), [userIds]);
+  const pool = view === 'mine' && mineSet.size > 1 ? (id: string) => mineSet.has(id) : stepPool(filter, favoritesOnly, seasonOf, id => favSet.has(id));
   const stepItems = useMemo(() => wallpapers.map(w => ({ id: w.id, hasPicture: !!thumbOf(w) })), [userLib]); // eslint-disable-line react-hooks/exhaustive-deps
   const step = useCallback((dir: 1 | -1) => {
     const id = stepWallpaper(stepItems, onDesktopId, dir, seasonOfWallpaper, pool);
@@ -137,6 +158,7 @@ export default function Browse({ search, library, userLibrary: userLib, effectsA
   const scopeName = (() => {
     const s = filter === 'all' ? null : SEASON_DEFS[filter].name;
     if (favoritesOnly) return s ? `${s} favorites` : 'Your favorites';
+    if (view === 'mine' && mineSet.size > 1) return 'My wallpapers';
     if (s) return `${s} looks`;
     const cs = seasonOfWallpaper(onDesktopId);
     return cs ? `${SEASON_DEFS[cs].name} looks` : 'All looks';
@@ -161,7 +183,7 @@ export default function Browse({ search, library, userLibrary: userLib, effectsA
           if (next) { e.preventDefault(); next.focus(); next.closest('.look-card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
           return;
         }
-        if (el && el !== document.body && !el.closest('.nowbar') && el.tagName !== 'MAIN') return;
+        if (el && el !== document.body && !el.closest('.player-bar') && el.tagName !== 'MAIN') return;
         e.preventDefault();
         keys.current.step(dir);
         return;
@@ -241,7 +263,11 @@ export default function Browse({ search, library, userLibrary: userLib, effectsA
         { label: 'Delete collection', icon: <IconTrash size={14} />, danger: true, onSelect: () => onDeleteCollection(r.collectionId!) },
       ]} className="row-more"><IconMore size={16} /></PopMenu>
     ) : r.kind === 'mine' && items.length > 0 ? (
-      <button className="btn-secondary btn-sm row-add" onClick={onAddPicture}><IconImagePlus size={14} /> Add</button>
+      <>
+        {items.length > 1 && <button className="btn-ghost btn-sm" onClick={() => { setMine({ selecting: true }); onOpenView('mine'); }}>Select</button>}
+        <button className="btn-ghost btn-sm" onClick={() => { setMine({ selecting: false }); onOpenView('mine'); }}>Filter &amp; manage</button>
+        <button className="btn-secondary btn-sm row-add" onClick={onAddPicture}><IconImagePlus size={14} /> Add</button>
+      </>
     ) : undefined;
     const title = r.kind === 'favorites' ? <><IconHeartFilled size={17} className="row-heart" />{r.title}</>
       : <>{U && <U.Icon size={18} />}{r.title}</>;
@@ -282,104 +308,115 @@ export default function Browse({ search, library, userLibrary: userLib, effectsA
   const FU = filter === 'all' ? null : SEASON_UI[filter];
   const forSeason = filter === 'all' ? '' : ` in ${SEASON_DEFS[filter].name.toLowerCase()}`;
   const favCount = library.favorites.filter(id => byId.has(id)).length;
+  const mineRow = rows.find(r => r.kind === 'mine') ?? { id: 'mine', kind: 'mine' as const, title: 'My wallpapers', ids: userIds };
+  const mineLooks = mineRow.ids.map(id => byId.get(id)).filter((w): w is Wallpaper => !!w);
 
-  const chips = (
-    <div className="browse-toolbar">
-      <div className="season-filter" role="radiogroup" aria-label="Filter by season">
-        {SEASON_FILTERS.map(f => {
-          const U = f === 'all' ? null : SEASON_UI[f];
-          const on = f === filter;
-          return (
-            <button key={f} role="radio" aria-checked={on} className={`season-chip${on ? ' on' : ''}`}
-              style={U ? { ['--chip' as string]: U.accent } : undefined}
-              onClick={() => setFilter(on && f !== 'all' ? 'all' : f)}>
-              {U && <U.Icon size={15} />}
-              {f === 'all' ? 'All looks' : SEASON_DEFS[f].name}
-              <span className="season-chip-count">{COUNTS[f]}</span>
-            </button>
-          );
-        })}
-      </div>
-      <button className={`fav-chip${favoritesOnly ? ' on' : ''}`} aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(v => !v)}
-        title={favoritesOnly ? 'Show every look' : 'Show only your favorites'}>
-        {favoritesOnly ? <IconHeartFilled size={15} /> : <IconHeart size={15} />}
-        Favorites
-        <span className="season-chip-count" aria-label={`${favCount} ${favCount === 1 ? 'favorite' : 'favorites'}`}>{favCount}</span>
-      </button>
-      <span className="browse-toolbar-gap" />
-      <label className="sort-control" title="Sort the looks">
-        <IconSort size={15} />
-        <span className="sr-only">Sort looks</span>
-        <select value={sort} onChange={e => { if (isSortMode(e.target.value)) setSort(e.target.value); }} aria-label="Sort looks">
-          {SORT_MODES.map(m => <option key={m} value={m}>{SORT_LABELS[m]}</option>)}
-        </select>
-      </label>
-      <button className="btn-primary add-btn" onClick={onAddPicture} title="Add your own picture (or drop image files on the window)">
-        <IconImagePlus size={16} /> Add wallpaper
-      </button>
-    </div>
+  const sortControl = (
+    <label className="sort-control" title="Sort the looks">
+      <IconSort size={15} />
+      <span className="sr-only">Sort looks</span>
+      <select value={sort} onChange={e => { if (isSortMode(e.target.value)) setSort(e.target.value); }} aria-label="Sort looks">
+        {SORT_MODES.map(m => <option key={m} value={m}>{SORT_LABELS[m]}</option>)}
+      </select>
+    </label>
   );
 
-  const status = !current ? '' : amount === 'off' ? 'Still picture' : paused ? 'Paused'
-    : `${fx.activeScene.kind === 'scene' ? fx.activeScene.preset.name : 'Your own mix'} · ${AMOUNT_LABELS[amount]}`;
+  // The open view's header: its name (with the season's icon), a count and a line, then Sort.
+  const head = (icon: React.ReactNode, sub: string, tools: React.ReactNode = sortControl) => (
+    <header className="view-head" style={FU ? { ['--row-accent' as string]: FU.accent } : undefined}>
+      <h1 className="view-title" id="view-title" tabIndex={-1}>{icon}{viewName(view)}</h1>
+      <span className="view-sub">{sub}</span>
+      <span className="view-gap" />
+      {tools}
+    </header>
+  );
 
   const grid = (list: Wallpaper[]) => <div className="look-grid">{list.map(w => card(w))}</div>;
 
-  return (
-    <div className="hub-page browse">
-      <Hero wallpaper={current} suggestion={suggestion} looks={looks} activeLookId={activeLookId} amount={amount} running={running}
-        paused={paused && running.length > 0} snowRunning={fx.state.snow.enabled} playWithSnow={fx.state.snow.snowCursorPlay !== false}
-        mixName={mixName} isFavorite={!!current && favSet.has(current.id)} onToggleFavorite={id => library.toggleFavorite(id)}
-        onLook={id => onApply(current!.id, id)} onAmount={onAmount}
-        onTogglePause={() => (paused ? fx.playback.setPaused(false) : fx.playback.setPaused(true))}
-        onPlayWithSnow={on => fx.updateEffect('snow', { snowCursorPlay: on })}
-        onSaveMix={onSaveMix} onDetails={id => onDetails(id)} onApply={id => onApply(id)} />
-
-      {chips}
-
-      {q ? (
-        <section className="look-row search-results" aria-label={`Results for ${q}`}>
-          <header className="look-row-head"><h2 className="look-row-title">{results.length ? `${results.length} ${results.length === 1 ? 'look' : 'looks'} for “${q}”${forSeason}` : `Nothing for “${q}”${forSeason}`}</h2></header>
-          {results.length ? grid(results) : (
-            <Mascot size="lg">I couldn’t find “{q}”. Try “snow”, “night” or “city”.</Mascot>
-          )}
-        </section>
-      ) : favoritesOnly ? (
-        <section className="look-row favorites-results" aria-label="Your favorites">
-          <header className="look-row-head">
-            <h2 className="look-row-title"><IconHeartFilled size={17} className="row-heart" />Your favorites{forSeason}<span className="look-row-count">{favoriteLooks.length} {favoriteLooks.length === 1 ? 'look' : 'looks'}</span></h2>
-            <button className="btn-ghost btn-sm" onClick={() => setFavoritesOnly(false)}>Show all looks</button>
-          </header>
-          {favoriteLooks.length ? grid(favoriteLooks) : (
-            <Mascot>{favCount ? `No favorites${forSeason} yet.` : 'No favorites yet.'} Tap <IconHeart size={13} className="inline-icon" /> on any look and it waits for you here.</Mascot>
-          )}
-        </section>
-      ) : FU && filter !== 'all' ? (
-        <section className="look-row season-results" aria-label={`${SEASON_DEFS[filter].name} looks`} style={{ ['--row-accent' as string]: FU.accent }}>
-          <header className="look-row-head">
-            <h2 className="look-row-title"><FU.Icon size={18} />{SEASON_DEFS[filter].name}<span className="look-row-count">{seasonLooks.length} looks</span></h2>
-            <button className="btn-ghost btn-sm" onClick={() => setFilter('all')}>Show all looks</button>
-          </header>
-          <p className="season-results-tag">{SEASON_DEFS[filter].tagline}</p>
-          {grid(shownSeason)}
-        </section>
-      ) : (
-        <>
-          {rows.map((r, i) => (
-            <Fragment key={r.id}>
-              {renderRow(r)}
-              {i === 0 && library.favorites.length === 0 && (
-                <div className="browse-tip"><Mascot>Tap <IconHeart size={13} className="inline-icon" /> on any look and I’ll keep it here, in Your favorites.</Mascot></div>
-              )}
-            </Fragment>
+  const content = q ? (
+    <section className="look-row search-results" aria-label={`Results for ${q}`}>
+      <header className="view-head">
+        <h1 className="view-title" id="view-title" tabIndex={-1}>{results.length ? `${results.length} ${results.length === 1 ? 'look' : 'looks'} for “${q}”${forSeason}` : `Nothing for “${q}”${forSeason}`}</h1>
+        <span className="view-gap" />
+        {sortControl}
+        <button className="btn-ghost btn-sm view-clear" onClick={onClearSearch}><IconClose size={11} /> Clear search</button>
+      </header>
+      {results.length ? grid(results) : (
+        <Mascot size="lg">I couldn’t find “{q}”. Try “snow”, “night” or “city”.</Mascot>
+      )}
+    </section>
+  ) : favoritesOnly ? (
+    <section className="look-row favorites-results" aria-labelledby="view-title">
+      {head(<IconHeartFilled size={20} className="row-heart" />, favoriteLooks.length ? `${countWords('favorites', favoriteLooks.length)} · The ones you keep coming back to` : 'Nothing here yet')}
+      {favoriteLooks.length ? grid(favoriteLooks) : (
+        <Mascot>{favCount ? `No favorites${forSeason} yet.` : 'No favorites yet.'} Tap <IconHeart size={13} className="inline-icon" /> on any look and it waits for you here.</Mascot>
+      )}
+    </section>
+  ) : view === 'mine' ? (
+    <section className="look-row mine-results row-mine" aria-labelledby="view-title">
+      {head(<IconImagePlus size={20} />, mineLooks.length ? `${countWords('mine', mineLooks.length)} · Drop pictures on the window to add more` : 'Your own pictures, with the effects you pick',
+        <>{sortControl}{userLib.items.length > 0 && !mine?.selecting && <button className="btn-secondary btn-sm" onClick={() => setMine({ selecting: true })}>Select</button>}<button className="btn-secondary btn-sm row-add" onClick={onAddPicture}><IconImagePlus size={14} /> Add</button></>)}
+      {userLib.items.length ? (
+        <MyWallpapers embedded userLibrary={userLib} byId={byId} query={q} onDesktopId={onDesktopId}
+          selecting={!!mine?.selecting} onSelectingChange={on => setMine({ selecting: on })}
+          renderCard={w => card(w, mineRow)} onBack={() => onOpenView('all')}
+          onAddPicture={onAddPicture} onDeleteMany={onDeleteUsers} onNotify={onNotify} />
+      ) : <div className="look-grid">{addCards}</div>}
+    </section>
+  ) : view === 'mixes' ? (
+    <section className="look-row mixes-results" aria-labelledby="view-title">
+      {head(<IconLayers size={20} />, mixes.length ? `${countWords('mixes', mixes.length)} · A picture and its effects, saved by you` : 'Nothing saved yet', null)}
+      {mixes.length ? (
+        <div className="look-grid">
+          {mixes.map(c => (
+            <MixCard key={c.id} mix={c} byId={byId} available={AVAILABLE} renaming={renaming?.kind === 'mix' && renaming.id === c.id ? renameForm(n => fx.renameConfig(c.id, n)) : null}
+              onApply={() => fx.loadConfig(c)} onRename={() => setRenaming({ kind: 'mix', id: c.id, name: c.name })} onDelete={() => onDeleteMix(c.id)} />
           ))}
-          {mixRow}
-        </>
+        </div>
+      ) : (
+        <Mascot>Pick a look and an amount you like, then choose <b>Save this mix</b> (on the banner of All looks, or under ⋯ in the bar at the bottom). It waits for you here.</Mascot>
+      )}
+    </section>
+  ) : FU && filter !== 'all' ? (
+    <section className="look-row season-results" aria-labelledby="view-title" style={{ ['--row-accent' as string]: FU.accent }}>
+      {head(<FU.Icon size={22} />, `${countWords(filter, seasonLooks.length)} · ${SEASON_DEFS[filter].tagline}`)}
+      {grid(shownSeason)}
+    </section>
+  ) : (
+    <>
+      {head(<IconGrid size={20} className="view-icon-all" />, `${countWords('all', PICTURES.length)} · ${SEASON_DEFS[cal].name} first, it’s in season`)}
+      {rows.map((r, i) => (
+        <Fragment key={r.id}>
+          {renderRow(r)}
+          {i === 0 && library.favorites.length === 0 && (
+            <div className="browse-tip"><Mascot>Tap <IconHeart size={13} className="inline-icon" /> on any look and I’ll keep it here, in Your favorites.</Mascot></div>
+          )}
+        </Fragment>
+      ))}
+      {mixRow}
+    </>
+  );
+
+  return (
+    <div className="hub-page browse" data-view={view}>
+      {view === 'all' && !q && (
+        <Hero wallpaper={current} suggestion={suggestion} looks={looks} activeLookId={activeLookId} amount={amount} running={running}
+          paused={paused && running.length > 0} snowRunning={fx.state.snow.enabled} playWithSnow={fx.state.snow.snowCursorPlay !== false}
+          mixName={mixName} isFavorite={!!current && favSet.has(current.id)} onToggleFavorite={id => library.toggleFavorite(id)}
+          onPlayWithSnow={on => fx.updateEffect('snow', { snowCursorPlay: on })}
+          onSaveMix={onSaveMix} onDetails={id => onDetails(id)} onApply={id => onApply(id)} />
       )}
 
-      <NowBar wallpaper={current} status={status} scope={scopeName} canStep={canStep}
+      {content}
+
+      <PlayerBar wallpaper={current} scope={scopeName} canStep={canStep}
         isFavorite={!!current && favSet.has(current.id)} onStep={step} onShuffle={shuffle}
-        onToggleFavorite={() => { if (current) library.toggleFavorite(current.id); }} onDetails={() => { if (current) onDetails(current.id); }} />
+        onToggleFavorite={() => { if (current) library.toggleFavorite(current.id); }} onDetails={() => { if (current) onDetails(current.id); }}
+        looks={looks} activeLookId={activeLookId} amount={amount} paused={paused && running.length > 0}
+        snowRunning={fx.state.snow.enabled} playWithSnow={fx.state.snow.snowCursorPlay !== false} canSaveMix={running.length > 0} mixName={mixName}
+        onLook={id => { if (current) onApply(current.id, id); }} onAmount={onAmount}
+        onTogglePause={() => (paused ? fx.playback.setPaused(false) : fx.playback.setPaused(true))}
+        onPlayWithSnow={on => fx.updateEffect('snow', { snowCursorPlay: on })} onSaveMix={onSaveMix} onFineTune={onFineTune} />
     </div>
   );
 }

@@ -7,6 +7,7 @@
  */
 import { CELL } from './constants.ts';
 import { beadRadius, beadSpread, beadHeight, type LedgeSurface } from './ledge.ts';
+import { dropAt, effectiveRadius, cornerPoint, coverOf, smooth01, type Blocker, type EdgePoint, type TopProfile } from './edges.ts';
 import type { RainSim, DripPool, FxPool } from './simulation.ts';
 import type { StreakPool, Mist, SplashPool } from './atmosphere.ts';
 
@@ -65,7 +66,10 @@ export function drawStreaks(ctx: Ctx, st: StreakPool, scale: number): void {
       const c = vx / m * scale, s = vy / m * scale;
       const L = st.len[i] + wCss;                     // stroke extent incl. round caps
       ctx.setTransform(c, s, -s, c, st.x[i] * scale, st.y[i] * scale);
-      ctx.drawImage(spr.img, -L / 2, -hCss / 2, L, hCss);
+      // A drop meeting the taskbar / Dock ends exactly at its top: only the part above is drawn.
+      const k = st.vis[i];
+      if (k >= 0.999) ctx.drawImage(spr.img, -L / 2, -hCss / 2, L, hCss);
+      else ctx.drawImage(spr.img, 0, 0, STREAK_SPRITE_LEN * k, spr.h, -L / 2, -hCss / 2, L * k, hCss);
     }
   }
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -106,12 +110,15 @@ function fxSprites(scale: number): void {
   dotSprite = c as CanvasImageSource;
 }
 
-function drawFxPool(ctx: Ctx, f: FxPool | SplashPool, scale: number): void {
+function drawFxPool(ctx: Ctx, f: FxPool | SplashPool, scale: number, blockers?: readonly Blocker[]): void {
   if (f.n === 0) return;
   fxSprites(scale);
+  const zs = blockers && blockers.length && 'z' in f ? f.z : null;
   for (let i = 0; i < f.n; i++) {
     const k = Math.max(0, Math.min(10, Math.round(f.a[i] * 10)));
     if (k === 0) continue;
+    // A splash from a window's frame stays behind the windows in front of that window.
+    if (zs && zs[i] >= 0 && coverOf(blockers!, f.x[i], f.y[i], 0, zs[i]) !== -1) continue;
     ctx.globalAlpha = k / 10;
     const r = f.r[i];
     if (f.kind[i] === 0) {
@@ -129,8 +136,8 @@ function drawFxPool(ctx: Ctx, f: FxPool | SplashPool, scale: number): void {
 /** Subtle ground splashes on the desktop layer. */
 export function drawSplashes(ctx: Ctx, f: SplashPool, scale: number): void { drawFxPool(ctx, f, scale); }
 
-/** Ripples and splash droplets on the overlay (taskbar and frames). */
-export function drawFx(ctx: Ctx, f: FxPool, scale: number): void { drawFxPool(ctx, f, scale); }
+/** Ripples and splash droplets on the overlay (taskbar and frames); `blockers` hide frame splashes behind windows in front. */
+export function drawFx(ctx: Ctx, f: FxPool, scale: number, blockers?: readonly Blocker[]): void { drawFxPool(ctx, f, scale, blockers); }
 
 // ── Water on top frames ──────────────────────────────────────────────────────
 function makeCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
@@ -163,17 +170,36 @@ function dropletSprite(): CanvasImageSource {
 
 const WET = Array.from({ length: 5 }, (_, k) => `rgba(214,228,242,${(0.05 + k * 0.05).toFixed(2)})`);
 
+/** True when any frame column under [lx - half, lx + half] is visible. */
+function visibleNear(s: LedgeSurface, lx: number, half: number): boolean {
+  const c0 = Math.max(0, Math.floor((lx - half) / CELL)), c1 = Math.min(s.cols - 1, Math.floor((lx + half) / CELL));
+  for (let c = c0; c <= c1; c++) if (s.vis[c]) return true;
+  return false;
+}
+
+/** Clip to the visible parts of a window's edge band (exact window edges, no CELL steps). */
+function clipToEdge(ctx: Ctx, s: LedgeSurface): void {
+  ctx.save();
+  ctx.beginPath();
+  for (const r of s.edge) ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.clip();
+}
+
 /**
  * Water sitting on each visible top frame: a faint wet line where water moved,
  * droplets as lenses resting on the edge (merged masses as wider, flat lenses,
  * sliding ones with a short sideways tail) and the drop gathering at a corner.
- * Only drawn at visible frame columns — never over the client area.
+ * Everything follows the frame's real shape (its rounded corners), and where a
+ * window in front covers part of the frame the drawing is clipped to the exact
+ * visible part of the edge band: never over the client area or a window in front.
  */
 export function drawLedges(ctx: Ctx, sim: RainSim, trails: boolean): void {
   const spr = dropletSprite(), k = SPRITE_EXTENT;
   for (const s of sim.ledgeList) {
     if (!s.anyVisible) continue;
-    const L = s.left, T = s.top;
+    const L = s.left, T = s.top, W = s.width, CR = s.radius;
+    const clipped = !s.open;
+    if (clipped) clipToEdge(ctx, s);
     if (trails) drawWet(ctx, s);
     // Sideways tails of moving water (one path).
     ctx.beginPath();
@@ -181,94 +207,189 @@ export function drawLedges(ctx: Ctx, sim: RainSim, trails: boolean): void {
     const b = s.beads;
     for (let i = 0; i < b.n; i++) {
       if (!b.moving[i] || Math.abs(b.vx[i]) < 8) continue;
-      const c = Math.floor(b.x[i] / CELL);
-      if (c < 0 || c >= s.cols || !s.vis[c]) continue;
-      const dir = Math.sign(b.vx[i]), half = beadSpread(b.vol[i]), h = beadHeight(b.vol[i]);
-      const len = Math.min(16, Math.abs(b.vx[i]) * 0.12), x0 = L + b.x[i] - dir * half;
-      ctx.moveTo(x0, T - h * 0.9); ctx.lineTo(x0 - dir * len, T - 0.3); ctx.lineTo(x0, T + 0.4); ctx.closePath();
+      const half = beadSpread(b.vol[i]);
+      if (!visibleNear(s, b.x[i], half)) continue;
+      const dir = Math.sign(b.vx[i]), h = beadHeight(b.vol[i]);
+      const len = Math.min(16, Math.abs(b.vx[i]) * 0.12), lx0 = b.x[i] - dir * half, x0 = L + lx0;
+      const y = T + dropAt(W, CR, lx0), yt = T + dropAt(W, CR, lx0 - dir * len);
+      ctx.moveTo(x0, y - h * 0.9); ctx.lineTo(x0 - dir * len, yt - 0.3); ctx.lineTo(x0, y + 0.4); ctx.closePath();
       tails = true;
     }
     if (tails) { ctx.fillStyle = 'rgba(212,226,240,0.26)'; ctx.fill(); }
     for (let i = 0; i < b.n; i++) {
-      const c = Math.floor(b.x[i] / CELL);
-      if (c < 0 || c >= s.cols || !s.vis[c]) continue;
-      const half = beadSpread(b.vol[i]), h = beadHeight(b.vol[i]);
+      const half = beadSpread(b.vol[i]);
+      if (!visibleNear(s, b.x[i], half)) continue;
+      const h = beadHeight(b.vol[i]);
       const stretch = b.moving[i] ? 1 + Math.min(0.35, Math.abs(b.vx[i]) / 300) : 1;
-      const w = half * stretch;
-      // The lens rests on the frame line: almost all of it above the edge.
-      ctx.drawImage(spr, L + b.x[i] - w * k, T - h * 1.7 - h * (k - 1), 2 * w * k, 2 * h * k);
+      // A wide mass close to an end hugs it: its lens never reaches out past the frame into the air.
+      const w = Math.max(0.6, Math.min(half * stretch, (b.x[i] + 1) / k, (W - b.x[i] + 1) / k));
+      // The lens rests on the frame line (on the curve near a rounded corner): almost all of it above the edge.
+      const y = T + dropAt(W, CR, b.x[i]);
+      ctx.drawImage(spr, L + b.x[i] - w * k, y - h * 1.7 - h * (k - 1), 2 * w * k, 2 * h * k);
     }
-    drawCorner(ctx, spr, s.cornerL, L - 0.5, T, s.vis[0] === 1);
-    drawCorner(ctx, spr, s.cornerR, L + s.width + 0.5, T, s.vis[s.cols - 1] === 1);
+    drawCorner(ctx, spr, s, -1, s.cornerL, s.nextL, s.vis[0] === 1);
+    drawCorner(ctx, spr, s, 1, s.cornerR, s.nextR, s.vis[s.cols - 1] === 1);
+    if (clipped) ctx.restore();
   }
 }
 
+/**
+ * The wet line: per column a short rect on the frame's top, its alpha smoothed over the
+ * neighbours (no blocky steps where the trace starts and ends); on a rounded corner it is
+ * cut into 1 px slanted slices that follow the curve down instead of floating beside it.
+ */
 function drawWet(ctx: Ctx, s: LedgeSurface): void {
+  const R = effectiveRadius(s.width, s.radius), w = s.wet, n = s.cols;
   for (let q = 1; q < 5; q++) {
     ctx.beginPath();
     let any = false;
-    for (let c = 0; c < s.cols; c++) {
-      const w = s.wet[c];
-      if (!s.vis[c] || w < 0.08 || Math.min(4, Math.floor(w * 5)) !== q) continue;
-      ctx.rect(s.left + c * CELL, s.top - 1, CELL, 1.1);
+    for (let c = 0; c < n; c++) {
+      if (!s.vis[c]) continue;
+      const v = (w[c > 0 ? c - 1 : c] + 2 * w[c] + w[c < n - 1 ? c + 1 : c]) / 4;
+      if (v < 0.08 || Math.min(4, Math.floor(v * 5)) !== q) continue;
+      const x0 = c * CELL, x1 = Math.min(s.width, x0 + CELL);
+      if (R > 0 && (x0 < R || x1 > s.width - R)) {
+        // 1 px slanted slices along the curve (a smooth band, not stair steps).
+        for (let x = x0; x < x1; x += 1) {
+          const xe = Math.min(x1, x + 1);
+          const ya = s.top - 1 + dropAt(s.width, s.radius, x), yb = s.top - 1 + dropAt(s.width, s.radius, xe);
+          ctx.moveTo(s.left + x, ya); ctx.lineTo(s.left + xe, yb); ctx.lineTo(s.left + xe, yb + 1.1); ctx.lineTo(s.left + x, ya + 1.1); ctx.closePath();
+        }
+      } else ctx.rect(s.left + x0, s.top - 1, x1 - x0, 1.1);
       any = true;
     }
     if (any) { ctx.fillStyle = WET[q]; ctx.fill(); }
   }
 }
 
-/** Water gathered at a corner hangs as a drop on the corner, beside (not over) the window. */
-function drawCorner(ctx: Ctx, spr: CanvasImageSource, vol: number, x: number, top: number, visible: boolean): void {
+const corner: EdgePoint = { x: 0, y: 0, nx: 0, ny: 0 };
+const frame: TopProfile = { left: 0, top: 0, width: 0, cornerR: 0 };
+
+/**
+ * Water gathered at a corner clings to it, beside (not over) the window: a small drop on
+ * the rounded corner that slides down the curve as it fills, until it hangs at the side
+ * and lets go (the drip starts there, see RainSim.cornerReleaseY).
+ */
+function drawCorner(ctx: Ctx, spr: CanvasImageSource, s: LedgeSurface, side: number, vol: number, next: number, visible: boolean): void {
   if (!visible || vol < 0.3) return;
   const r = Math.min(4.5, beadRadius(vol) * 0.85), k = SPRITE_EXTENT;
-  ctx.drawImage(spr, x - r * k, top - r * 0.6 - r * k * 0.1, 2 * r * k, 2 * r * k * 1.2);
+  const fill = Math.min(1, vol / Math.max(0.5, next));
+  frame.left = s.left; frame.top = s.top; frame.width = s.width; frame.cornerR = s.radius;
+  cornerPoint(frame, side, Math.PI * (0.2 + 0.28 * smooth01(fill)), corner);
+  const cx = corner.x + corner.nx * r * 0.55, cy = corner.y + corner.ny * r * 0.55 + r * 0.15 * fill;
+  ctx.drawImage(spr, cx - r * k, cy - r * k * 1.1, 2 * r * k, 2 * r * k * (1.1 + 0.15 * fill));
 }
 
-/** Falling drips are hidden behind windows in front of their source. */
-function hiddenBehind(sim: RainSim, x: number, y: number, z: number): boolean {
-  for (const b of sim.blockers) if (b.z < z && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return true;
-  return false;
+/** Drip outline into the current path (an elongated drop, its head at y). */
+function dripPath(ctx: Ctx, x: number, y: number, r: number, len: number): void {
+  ctx.moveTo(x + r * 0.75, y - len * 0.35);
+  ctx.ellipse(x, y - len * 0.35, r * 0.75, r + len * 0.35, 0, 0, Math.PI * 2);
 }
 
-/** Falling runoff: elongated drops. */
+const DRIP_FILL = 'rgba(190,208,228,0.38)';
+
+/**
+ * Falling runoff: elongated drops. Windows in front of the drip's source hide it exactly
+ * (rounded corners included): a drip passing a window's edge slides behind it instead of
+ * popping out of sight as a whole.
+ */
 export function drawDrips(ctx: Ctx, sim: RainSim): void {
-  const d: DripPool = sim.drips;
+  const d: DripPool = sim.drips, bl = sim.blockers;
+  let straddling = 0;
   ctx.beginPath();
   for (let i = 0; i < d.n; i++) {
     const x = d.x[i], y = d.y[i];
-    if (hiddenBehind(sim, x, y, d.z[i])) continue;
     const r = Math.min(4, beadRadius(d.vol[i]) * 0.7), len = Math.min(18, 3 + d.vy[i] * 0.02);
-    ctx.moveTo(x + r, y);
-    ctx.ellipse(x, y - len * 0.35, r * 0.75, r + len * 0.35, 0, 0, Math.PI * 2);
+    const cov = coverOf(bl, x, y - len * 0.35, r + len * 0.35, d.z[i]);
+    if (cov === -2) continue;
+    if (cov >= 0) { straddling++; continue; }
+    dripPath(ctx, x, y, r, len);
   }
-  ctx.fillStyle = 'rgba(190,208,228,0.38)';
+  ctx.fillStyle = DRIP_FILL;
   ctx.fill();
+  if (straddling === 0) return;
+  // The few drips crossing a window's edge: each clipped to the outside of the windows in front.
+  for (let i = 0; i < d.n; i++) {
+    const x = d.x[i], y = d.y[i];
+    const r = Math.min(4, beadRadius(d.vol[i]) * 0.7), len = Math.min(18, 3 + d.vy[i] * 0.02);
+    const rad = r + len * 0.35, cy = y - len * 0.35;
+    if (coverOf(bl, x, cy, rad, d.z[i]) < 0) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x - rad - 2, cy - rad - 2, 2 * rad + 4, 2 * rad + 4);
+    for (const b of bl) {
+      if (b.z >= d.z[i] || x + rad <= b.x || x - rad >= b.x + b.w || cy + rad <= b.y || cy - rad >= b.y + b.h) continue;
+      roundRectPath(ctx, b.x, b.y, b.w, b.h, b.r);
+    }
+    ctx.clip('evenodd');
+    ctx.beginPath();
+    dripPath(ctx, x, y, r, len);
+    ctx.fillStyle = DRIP_FILL;
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
-/** Taskbar water: a thin strip along the top of the bar with a light top edge (unchanged look). */
+function roundRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  if (rr <= 0) { ctx.rect(x, y, w, h); return; }
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+/** Height of the taskbar water strip for a (smoothed) column level. */
+function stripHeight(level: number): number {
+  return level <= 0 ? 0 : Math.min(5, 0.5 + level * 0.55) * smooth01(level / 0.12);
+}
+
+/**
+ * Taskbar water: a thin strip along the top of the bar with a light top edge. The strip's
+ * top is a smooth line through the column centres (levels smoothed over neighbours, no
+ * 4 px stair steps). On the Mac Dock it follows the rounded ends down and thins out to
+ * nothing on them (the water runs off there, RainSim.stepTaskbarEnds) instead of
+ * overhanging the corners in mid-air.
+ */
 export function drawTaskbar(ctx: Ctx, sim: RainSim): void {
   const t = sim.taskbar;
   if (!t) return;
+  const n = t.cols, Lv = t.level, CR = t.cornerR, R = effectiveRadius(t.width, CR), W = t.width;
+  const lvl = (c: number) => (Lv[c > 0 ? c - 1 : c] + 2 * Lv[c] + Lv[c < n - 1 ? c + 1 : c]) / 4;
+  const xAt = (c: number) => Math.min(W, (c + 0.5) * CELL);
+  const endFade = (lx: number) => (R > 0 ? smooth01((Math.min(lx, W - lx) - R * 0.6) / (R * 0.4)) : 1);
+  const hAt = (c: number) => stripHeight(lvl(c)) * endFade(xAt(c));
   ctx.beginPath();
-  let started = false;
-  for (let c = 0; c < t.cols; c++) {
-    const h = t.level[c] < 0.05 ? 0 : Math.min(5, 0.5 + t.level[c] * 0.55);
-    const x = t.left + c * CELL;
-    if (!started) { ctx.moveTo(x, t.top); started = true; }
-    ctx.lineTo(x, t.top - h);
-    ctx.lineTo(x + CELL, t.top - h);
+  ctx.moveTo(t.left, t.top + dropAt(W, CR, 0));
+  for (let c = 0; c < n; c++) { const lx = xAt(c); ctx.lineTo(t.left + lx, t.top + dropAt(W, CR, lx) - hAt(c)); }
+  ctx.lineTo(t.left + W, t.top + dropAt(W, CR, W));
+  // Back along the bar's own top (only the rounded ends are not flat).
+  if (R > 0) {
+    for (let c = n - 1; c >= 0; c--) {
+      const lx = xAt(c);
+      if (lx < R || lx > W - R) ctx.lineTo(t.left + lx, t.top + dropAt(W, CR, lx));
+    }
   }
-  ctx.lineTo(t.left + t.width, t.top);
   ctx.closePath();
   ctx.fillStyle = 'rgba(150,178,206,0.30)';
   ctx.fill();
-  // Light top edge: thin rects in one fill (same 0.7 px line as before; fills
-  // are much cheaper than stroking hundreds of separate segments).
+  // Light top edge: a thin band along the strip's top where it is wet enough (one fill).
   ctx.beginPath();
-  for (let c = 0; c < t.cols; c++) {
-    if (t.level[c] < 0.3) continue;
-    const h = Math.min(5, 0.5 + t.level[c] * 0.55), x = t.left + c * CELL;
-    ctx.rect(x, t.top - h - 0.35, CELL, 0.7);
+  const yTop = (k: number) => t.top + dropAt(W, CR, xAt(k)) - hAt(k);
+  let c = 0;
+  while (c < n) {
+    if (lvl(c) < 0.3 || hAt(c) < 0.6) { c++; continue; }
+    const c0 = c;
+    while (c < n && lvl(c) >= 0.3 && hAt(c) >= 0.6) c++;
+    const c1 = c - 1, xa = t.left + c0 * CELL, xb = t.left + Math.min(W, (c1 + 1) * CELL);
+    ctx.moveTo(xa, yTop(c0) - 0.35);
+    for (let k = c0; k <= c1; k++) ctx.lineTo(t.left + xAt(k), yTop(k) - 0.35);
+    ctx.lineTo(xb, yTop(c1) - 0.35); ctx.lineTo(xb, yTop(c1) + 0.35);
+    for (let k = c1; k >= c0; k--) ctx.lineTo(t.left + xAt(k), yTop(k) + 0.35);
+    ctx.lineTo(xa, yTop(c0) + 0.35);
+    ctx.closePath();
   }
   ctx.fillStyle = 'rgba(230,240,250,0.45)';
   ctx.fill();

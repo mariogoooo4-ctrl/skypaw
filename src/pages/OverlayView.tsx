@@ -268,6 +268,7 @@ export default function OverlayView() {
         windStrength={e.rain?.windStrength ?? 35}
         windDirection={e.rain?.windDirection ?? 20}
         trackedWindows={occludedWindows}
+        parkedIds={parkedIds}
         taskbarRect={taskbarRect}
         dropletSize={e.rain?.dropletSize ?? 50}
         trailDensity={e.rain?.trailDensity ?? 50}

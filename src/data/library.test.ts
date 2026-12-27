@@ -314,31 +314,35 @@ test('quick controls: the ♥ is an intent for the main window, validated, and n
 
 // ── Source guards: the UI, the styles, the Tauri side ─────────────────────────
 
-test('ui: favourites are visible (chip with a count, a heart on every card, Now showing, the hero)', () => {
-  const b = src('components/Browse.tsx');
-  assert.match(b, /className=\{`fav-chip\$\{favoritesOnly \? ' on' : ''\}`\} aria-pressed=\{favoritesOnly\}/);
-  assert.match(b, /\{favoritesOnly \? <IconHeartFilled size=\{15\} \/> : <IconHeart size=\{15\} \/>\}/, 'filled heart when active');
-  assert.match(b, /<span className="season-chip-count"[^>]*>\{favCount\}<\/span>/);
+test('ui: favourites are visible (a rail place with a count, a heart on every card, Now showing, the hero)', () => {
+  // Direction 2: the Favorites filter chip became the rail's Favorites place (aria-current, its count in the name).
+  const rail = src('components/SeasonRail.tsx');
+  assert.match(rail, /item\('favorites', <IconHeartFilled size=\{17\} className="row-heart" \/>, 'Favorites', 5, '#ff5c7a'\)/);
+  assert.match(rail, /aria-current=\{on \? 'page' : undefined\}/);
+  assert.match(rail, /<span className="srail-n" aria-hidden>\{n\}<\/span>/);
+  assert.match(src('App.tsx'), /favorites: libState\.favorites\.filter\(id => ids\.has\(id\)\)\.length/);
+  assert.match(src('components/Browse.tsx'), /const favoritesOnly = view === 'favorites';/);
   const card = src('components/LookCard.tsx');
   assert.match(card, /look-tool look-heart/);
   assert.match(card, /aria-label=\{isFavorite \? `Remove \$\{w\.title\} from favorites` : `Add \$\{w\.title\} to favorites`\}/);
   const css = src('library.css');
   assert.match(css, /\.look-tools \.look-heart \{ opacity: 1; \}/, 'the heart is not a hover-only control');
   assert.match(css, /\.look-tool\.look-heart\.fav \{[^}]*background: var\(--heart\)/, 'filled red when favourited');
-  assert.match(src('components/NowBar.tsx'), /aria-pressed=\{isFavorite\}/);
+  assert.match(src('components/PlayerBar.tsx'), /aria-pressed=\{p\.isFavorite\}/);
   assert.match(src('components/Hero.tsx'), /bb-fav/);
 });
 
-test('ui: switching is one action everywhere in the main window (cards, Now showing, keys)', () => {
+test('ui: switching is one action everywhere in the main window (cards, the player bar, keys)', () => {
   const b = src('components/Browse.tsx');
-  assert.match(b, /<NowBar\b/);
+  // Direction 2: the player bar replaces the Now showing bar (same buttons, plus the effects).
+  assert.match(b, /<PlayerBar\b/);
   assert.match(b, /stepWallpaper\(stepItems, onDesktopId, dir, seasonOfWallpaper, pool\)/, 'the same helper as Quick Controls');
   assert.match(b, /shuffleWallpaper\(/);
   assert.match(b, /e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowRight'/);
   assert.match(b, /e\.key === 'f' \|\| e\.key === 'F'/);
   assert.match(b, /document\.querySelector\('\[aria-modal="true"\]'\)/, 'no stepping behind a sheet');
   assert.match(b, /typing\(e\.target\)/, 'no stepping while typing');
-  const nb = src('components/NowBar.tsx');
+  const nb = src('components/PlayerBar.tsx');
   for (const t of ['Previous wallpaper', 'Next wallpaper', 'Shuffle', 'aria-keyshortcuts="ArrowLeft"']) assert.ok(nb.includes(t), t);
   // A click on a card still applies at once; Details opens only from ⓘ, the menu or the Now showing picture.
   assert.match(src('components/LookCard.tsx'), /<button className="look-open" onClick=\{\(\) => onApply\(w\.id\)\}/);
@@ -386,7 +390,7 @@ test('ui: the library stylesheet follows the hub rules', () => {
   assert.match(css, /@media \(max-width: 1100px\)/, 'small windows');
   assert.match(src('App.tsx'), /import '\.\/library\.css'/);
   // Cards and previews still never load a 4K master in Browse.
-  for (const f of ['components/Browse.tsx', 'components/LookCard.tsx', 'components/NowBar.tsx']) assert.ok(!/\.imageFile/.test(src(f)), f);
+  for (const f of ['components/Browse.tsx', 'components/LookCard.tsx', 'components/PlayerBar.tsx']) assert.ok(!/\.imageFile/.test(src(f)), f);
 });
 
 test('tauri: pictures live in the app data folder, the asset protocol sees only that folder, commands are registered', () => {

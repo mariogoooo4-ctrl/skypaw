@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import './App.css';
 import './hub.css';
@@ -14,7 +14,7 @@ import {
   SnowPlaySettings,
   loadSnowPlaySettings, persistSnowPlaySettings,
 } from './data/effectsState';
-import TopBar from './components/TopBar';
+import SeasonRail from './components/SeasonRail';
 import Browse from './components/Browse';
 import DetailsSheet from './components/DetailsSheet';
 import Settings from './components/Settings';
@@ -62,12 +62,17 @@ import './library.css';
 import WallpaperCreator, { type CreatorStart } from './components/WallpaperCreator';
 import { useUserLibrary, commitUserLibrary, reconcileUserLibrary, purgeTrash, userLibrary as currentUserLibrary, TRASH_GRACE_MS } from './data/userLibraryStore';
 import { moveUserWallpaper, restoreUserWallpaper, trashUserWallpaper } from './data/userWallpapers';
-import { acceptTypes, looksLikeImage, ImportError } from './data/imagePipeline';
-import { importPictureFile } from './data/userImport';
+import { acceptTypes, looksLikeImage } from './data/imagePipeline';
+import BulkAddSheet, { type BulkResult } from './components/BulkAddSheet';
+import { restoreMany, trashMany } from './data/userBulk';
 import { CARD_DRAG_TYPE } from './components/LookCard';
 import { loadRecentScenes, persistRecentScenes, pushRecentScene, type RecentScene } from './data/recentScenes';
 import { useLockScreenSync } from './hooks/useLockScreenSync';
 import { useWeatherMatch } from './hooks/useWeatherMatch';
+import { nextRegion, type ShellView } from './data/shellView';
+import { seasonCounts } from './data/seasonFilter';
+import { calendarSeason } from './data/hubFacets';
+import './shell.css';
 
 // Store types live in data/appTypes.ts (no App.tsx ↔ component import cycle); re-exported for existing imports.
 export type { Page, EffectsAPI, SeasonAPI } from './data/appTypes';
@@ -83,15 +88,18 @@ const availableIds = (): ReadonlySet<string> => new Set(wallpapers.map(w => w.id
 const titleOf = (id: string | null | undefined) => wallpapers.find(w => w.id === id)?.title ?? 'This picture';
 
 /** A sheet over Browse (RC8): Settings, or a wallpaper's details. */
-type SheetState = null | { kind: 'settings'; focus?: 'weather' } | { kind: 'details'; id: string; newCollection?: boolean } | { kind: 'creator'; start: CreatorStart };
+type SheetState = null | { kind: 'settings'; focus?: 'weather' | 'finetune' } | { kind: 'details'; id: string; newCollection?: boolean } | { kind: 'creator'; start: CreatorStart } | { kind: 'bulk'; files: File[]; skipped: number };
 
 /** What Undo brings back after a look was applied (RC8). */
 interface UndoSnapshot { wallpaperId: string | null; effects: EffectsState; selection: SceneSelection; season: SeasonState }
 
 function App() {
-  // RC8: one Browse screen; Settings and Details are sheets over it. The top bar's search replaces the rows.
+  // RC8: Settings and Details are sheets over Browse. Direction 2 (season rail + player bar, the owner's
+  // choice in 2026-12): the rail opens a view (All looks, a season, Favorites, My wallpapers, My mixes);
+  // its search replaces the view.
   const [sheet, setSheet] = useState<SheetState>(null);
   const [search, setSearch] = useState('');
+  const [view, setView] = useState<ShellView>('all');
   const [toast, setToast] = useState<ToastData | null>(null);
   const [applyingId, setApplyingId] = useState<string | null>(null);
   const showToast = useCallback((t: Omit<ToastData, 'id'>) => setToast({ ...t, id: Date.now() + Math.random() }), []);
@@ -599,7 +607,6 @@ function App() {
   const libRef = useRef(libState);
   libRef.current = libState;
   const fileInput = useRef<HTMLInputElement>(null);
-  const [importing, setImporting] = useState(0);
   const [dropping, setDropping] = useState(false);
   const dragDepth = useRef(0);
   const openPicker = useCallback(() => fileInput.current?.click(), []);
@@ -610,16 +617,16 @@ function App() {
       return;
     }
     if (pics.length === 1) { setSheet({ kind: 'creator', start: { mode: 'photo', file: pics[0] } }); return; }
-    setImporting(pics.length);
-    let first = '', ok = 0, why = '';
-    for (const f of pics.slice(0, 50)) {
-      try { const id = await importPictureFile(f); if (!first) first = id; ok++; }
-      catch (e) { why = e instanceof ImportError ? e.message : why; }
-    }
-    setImporting(0);
-    if (!ok) { showToast({ text: why || 'None of those pictures could be opened.', mascot: true, timeout: 10_000 }); return; }
-    const skipped = pics.length - ok + Math.max(0, files.length - pics.length);
-    showToast({ text: `Added ${ok} ${ok === 1 ? 'picture' : 'pictures'} to My wallpapers${skipped ? ` (${skipped} skipped)` : ''}`, action: { label: 'Put the first on', run: () => handleApplyRef.current(first) } });
+    // Several: review them first (suggested season, effects and tags; BulkAddSheet.tsx).
+    setSheet({ kind: 'bulk', files: pics, skipped: files.length - pics.length });
+  }, [showToast]);
+  const onBulkDone = useCallback((r: BulkResult) => {
+    setSheet(null);
+    const first = r.added[0];
+    const n = r.added.length;
+    const more = [r.stopped && r.notAdded ? `stopped, ${r.notAdded} not added` : '', r.failed ? `${r.failed} couldn’t be opened` : ''].filter(Boolean).join('; ');
+    if (!n) { showToast({ text: more ? `Nothing added (${more}).` : 'Nothing added.', mascot: true }); return; }
+    showToast({ text: `Added ${n} ${n === 1 ? 'wallpaper' : 'wallpapers'} to My wallpapers${more ? ` (${more})` : ''}`, action: { label: 'Put the first on', run: () => handleApplyRef.current(first) } });
   }, [showToast]);
   const editUserWallpaper = useCallback((id: string) => setSheet({ kind: 'creator', start: { mode: 'edit', id } }), []);
   const moveUser = useCallback((id: string, to: number) => commitUserLibrary(moveUserWallpaper(currentUserLibrary(), id, to)), []);
@@ -638,6 +645,32 @@ function App() {
         if (!currentUserLibrary().trash.some(t => t.id === id)) { showToast({ text: 'Too late to undo: the picture is gone.', mascot: true }); return; }
         commitUserLibrary(restoreUserWallpaper(currentUserLibrary(), removed, index));
         setLibState(prev => lib.rememberWallpaper(prev, id, before));
+      } },
+    });
+  }, [showToast]);
+  /** Delete several with one Undo (My wallpapers › Select). The wallpaper on the desktop is skipped, and the toast says so. */
+  const deleteUserWallpapers = useCallback((ids: string[]) => {
+    const onDesktop = sceneWallpaperId();
+    const r = trashMany(currentUserLibrary(), ids, Date.now(), onDesktop);
+    const kept = r.skipped.includes(onDesktop ?? '') ? currentUserLibrary().items.find(w => w.id === onDesktop)?.title : undefined;
+    if (!r.removed.length) {
+      if (kept) showToast({ text: `“${kept}” is on your desktop, so I kept it. Put another look on first, then delete it.`, mascot: true });
+      return;
+    }
+    const removed = r.removed, gone = removed.map(x => x.wallpaper.id), before = libRef.current;
+    commitUserLibrary(r.lib);
+    setLibState(prev => gone.reduce((s, id) => lib.forgetWallpaper(s, id), prev));
+    setSheet(cur => (cur?.kind === 'details' && gone.includes(cur.id) ? null : cur));
+    setTimeout(() => { purgeTrash().catch(() => {}); }, TRASH_GRACE_MS + 1000);
+    const n = removed.length;
+    showToast({
+      text: `Deleted ${n === 1 ? `“${removed[0].wallpaper.title}”` : `${n} wallpapers`}${kept ? `; kept “${kept}”: it’s on your desktop` : ''}`,
+      timeout: kept ? 10_000 : undefined,
+      action: { label: 'Undo', run: () => {
+        const back = restoreMany(currentUserLibrary(), removed);
+        if (!back.restored) { showToast({ text: 'Too late to undo: the pictures are gone.', mascot: true }); return; }
+        commitUserLibrary(back.lib);
+        setLibState(prev => gone.reduce((s, id) => lib.rememberWallpaper(s, id, before), prev));
       } },
     });
   }, [showToast]);
@@ -681,6 +714,37 @@ function App() {
     if (q.trim() && !search.trim()) mainRef.current?.scrollTo({ top: 0 });
     setSearch(q);
   };
+  /** A rail item (or Ctrl/⌘ 0–5): that view, from its top; a search gives way to it. */
+  const openView = useCallback((v: ShellView) => {
+    setSearch('');
+    setView(v);
+    mainRef.current?.scrollTo({ top: 0 });
+  }, []);
+  // The rail's counts: pictures per season, favourites, the user's own pictures and mixes.
+  const railCounts = useMemo(() => {
+    const pics = wallpapers.filter(w => !!thumbOf(w));
+    const ids = new Set(wallpapers.map(w => w.id));
+    const c = seasonCounts(pics, id => seasonOfWallpaper(id));
+    return { ...c, favorites: libState.favorites.filter(id => ids.has(id)).length, mine: userLib.items.length, mixes: savedConfigs.length };
+  }, [userLib, libState.favorites, savedConfigs.length]);
+
+  // F6 / Shift+F6 move between the three regions (the Windows convention): rail, content, player bar.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F6' || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('[aria-modal="true"]')) return;
+      const regions = [document.querySelector<HTMLElement>('.srail'), mainRef.current, document.querySelector<HTMLElement>('.player-bar')]
+        .filter((r): r is HTMLElement => !!r);
+      const at = regions.findIndex(r => r.contains(document.activeElement));
+      const to = regions[nextRegion(at, regions.length, e.shiftKey)];
+      if (!to) return;
+      e.preventDefault();
+      const target = to === mainRef.current ? to
+        : to.querySelector<HTMLElement>('[aria-current="page"]') ?? to.querySelector<HTMLElement>('button:not([disabled]), input, select, [tabindex]:not([tabindex="-1"])');
+      target?.focus({ preventScroll: to !== mainRef.current });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const current = wallpapers.find(w => w.id === sceneWallpaper) ?? null;
   const activeLook = activeScene.kind === 'scene' ? activeScene.preset : null;
   const mixName = defaultMixName(current?.title ?? null, activeLook?.name ?? null, savedConfigs);
@@ -688,14 +752,17 @@ function App() {
   const detailsOnDesktop = !!details && details.id === sceneWallpaper;
 
   return (
-    <div className="app app-rc8" ref={appRef} {...dropHandlers}>
-      <main className="app-main" ref={mainRef}>
-        <TopBar query={search} onQueryChange={onSearch} onOpenSettings={focus => setSheet({ kind: 'settings', focus })} settingsOpen={sheet?.kind === 'settings'} />
+    <div className="app app-rc8 app-shell" ref={appRef} {...dropHandlers}>
+      <SeasonRail view={view} onView={openView} counts={railCounts} calendar={calendarSeason().season}
+        query={search} onQueryChange={onSearch} onAddPicture={openPicker}
+        onOpenSettings={focus => setSheet({ kind: 'settings', focus })} settingsOpen={sheet?.kind === 'settings'} />
+      <main className="app-main" ref={mainRef} tabIndex={-1} aria-labelledby="view-title">
         <PageBoundary page="browse">
-          <Browse search={search} library={library} userLibrary={userLib} effectsAPI={effectsAPI} amount={amount} applyingId={applyingId} mixName={mixName}
+          <Browse search={search} view={view} onClearSearch={() => setSearch('')} onFineTune={() => setSheet({ kind: 'settings', focus: 'finetune' })} library={library} userLibrary={userLib} effectsAPI={effectsAPI} amount={amount} applyingId={applyingId} mixName={mixName}
             onApply={handleApply} onDetails={(id, o) => setSheet({ kind: 'details', id, newCollection: o?.newCollection })}
             onDeleteCollection={deleteCollectionWithUndo} onDeleteMix={deleteMixWithUndo} onAmount={setAmount} onSaveMix={saveMix}
-            onAddPicture={openPicker} onEditUser={editUserWallpaper} onDeleteUser={deleteUserWallpaper} onMoveUser={moveUser} />
+            onAddPicture={openPicker} onEditUser={editUserWallpaper} onDeleteUser={deleteUserWallpaper} onMoveUser={moveUser}
+            onDeleteUsers={deleteUserWallpapers} onNotify={showToast} onOpenView={setView} />
         </PageBoundary>
       </main>
       {details && (
@@ -709,6 +776,9 @@ function App() {
       {sheet?.kind === 'creator' && (
         <WallpaperCreator key={sheet.start.mode === 'edit' ? sheet.start.id : `photo:${sheet.start.file.name}:${sheet.start.file.size}`}
           start={sheet.start} onClose={() => setSheet(null)} onSaved={onCreatorSaved} />
+      )}
+      {sheet?.kind === 'bulk' && (
+        <BulkAddSheet files={sheet.files} skipped={sheet.skipped} onClose={() => setSheet(null)} onDone={onBulkDone} />
       )}
       {sheet?.kind === 'settings' && (
         <Sheet labelledBy="settings-title" onClose={() => setSheet(null)} className="settings-sheet" focusKey={sheet.focus ?? 'settings'}>
@@ -729,7 +799,6 @@ function App() {
           <div className="drop-card"><span className="drop-title">Drop to add to My wallpapers</span><span className="drop-sub">JPEG, PNG, WebP, BMP{IS_MAC ? ', HEIC' : ''}. The pictures are copied into Skypaw.</span></div>
         </div>
       )}
-      {importing > 0 && <div className="import-note" role="status">Adding {importing} {importing === 1 ? 'picture' : 'pictures'}…</div>}
       <UndoToast toast={toast} onDismiss={() => setToast(null)} />
       <UpdateBanner />
       <LockScreenOffer wallpaperId={sceneWallpaper} />

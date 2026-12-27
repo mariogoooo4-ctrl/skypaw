@@ -21,6 +21,9 @@ import { drawLedges, drawDrips, drawTaskbar, drawFx } from '../rain/render';
 import { FixedStepper } from '../snow/timestep';
 import { getScheduler, type FrameStatus } from '../engine/scheduler';
 import { windowOrigin } from '../data/screenOrigin';
+import { IS_MAC } from '../data/platform';
+import { SnowSim } from '../snow/simulation';
+import { dockCornerRadius } from '../snow/constants';
 
 export interface RainParams {
   enabled: boolean;
@@ -29,6 +32,11 @@ export interface RainParams {
   windStrength: number;
   windDirection: number;
   trackedWindows?: OccludedWindow[];
+  /**
+   * Windows hidden by a virtual desktop / Space switch (not closed): their frame water is
+   * kept for their return instead of dripping onto the desktop where they are not.
+   */
+  parkedIds?: readonly number[];
   /** [left, top, right, bottom] in physical pixels, from get_taskbar_rect */
   taskbarRect?: [number, number, number, number] | null;
   dropletSize?: number;
@@ -49,6 +57,7 @@ export interface RainParams {
 export default function RainCanvas({
   enabled, intensity, speed, windStrength, windDirection,
   trackedWindows,
+  parkedIds,
   taskbarRect = null,
   dropletSize      = 50,
   trailDensity     = 50,
@@ -92,14 +101,18 @@ export default function RainCanvas({
       id: w.hwnd,
       left: w.left / dpr, top: w.top / dpr, right: w.right / dpr, bottom: w.bottom / dpr,
       z: w.zOrder, edge: w.edgeRects, fullyOccluded: w.fullyOccluded,
+      // Same corner radii the snow rests on (Windows 11 ≈ 8 px, macOS ≈ 10 px, maximized 0).
+      cornerR: SnowSim.cornerRadiusFor(w.isMaximized, IS_MAC),
     }));
-    sim.syncWindows(wins);
-  }, [sim, trackedWindows]);
+    sim.syncWindows(wins, parkedIds);
+  }, [sim, trackedWindows, parkedIds]);
 
   useEffect(() => {
     if (!taskbarRect) { sim.setTaskbar(null); return; }
     const dpr = window.devicePixelRatio || 1;
-    sim.setTaskbar({ left: taskbarRect[0] / dpr, top: taskbarRect[1] / dpr, right: taskbarRect[2] / dpr, bottom: taskbarRect[3] / dpr });
+    const rect = { left: taskbarRect[0] / dpr, top: taskbarRect[1] / dpr, right: taskbarRect[2] / dpr, bottom: taskbarRect[3] / dpr };
+    // The Mac Dock has rounded ends (as for snow); the Windows taskbar is square, edge to edge.
+    sim.setTaskbar(rect, IS_MAC ? dockCornerRadius(rect.bottom - rect.top) : 0);
   }, [sim, taskbarRect]);
 
   useEffect(() => {
@@ -158,7 +171,7 @@ export default function RainCanvas({
         drawLedges(ctx, sim, trailsRef.current);
         drawTaskbar(ctx, sim);
         drawDrips(ctx, sim);
-        drawFx(ctx, sim.fx, dpr);
+        drawFx(ctx, sim.fx, dpr, sim.blockers);
       } else perf.skipped++;
       const t2 = performance.now();
       perf.sim += ((t1 - t0) - perf.sim) * 0.05;
