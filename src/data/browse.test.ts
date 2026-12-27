@@ -19,19 +19,21 @@ const pic = (id: string, title = id, extra: Record<string, unknown> = {}) => ({
 // Built-in ids whose season comes from their scene profile.
 const LIB = [pic('winter-lake', 'Winter Lake'), pic('cherry-blossom-lake', 'Cherry Blossom Lake'), pic('pixel-night-town', 'Pixel Night Town'), pic('midnight-forest', 'Midnight Forest'), pic('morning-mist', 'Morning Mist')];
 
-test('browse rows: the calendar season comes first, then favorites, recent, the other seasons, any season, collections', () => {
+// Library: favourites moved above the calendar season (owner request: "favorites more visible";
+// the row was second before). Without favourites the calendar season is still first.
+test('browse rows: favorites first, then the calendar season, recent, the other seasons, any season, collections', () => {
   assert.deepEqual(seasonOrder('autumn'), ['autumn', 'winter', 'spring', 'summer']);
   assert.equal(seasonOfWallpaper('winter-lake'), 'winter');
   const rows = buildRows({
     wallpapers: LIB, calendar: 'winter', favorites: ['cherry-blossom-lake', 'gone'], recent: ['winter-lake'],
     collections: [{ id: 'c1', name: 'Cozy', wallpaperIds: ['winter-lake', 'missing'] } as never, { id: 'c2', name: 'Empty', wallpaperIds: [] } as never],
   });
-  assert.equal(rows[0].kind, 'season');
-  assert.equal(rows[0].title, 'Right now: Winter');
-  assert.equal(rows[0].badge, 'In season');
-  assert.ok(rows[0].ids.includes('winter-lake'));
-  assert.equal(rows[1].kind, 'favorites');
-  assert.deepEqual(rows[1].ids, ['cherry-blossom-lake'], 'unknown ids are left out');
+  assert.equal(rows[0].kind, 'favorites');
+  assert.deepEqual(rows[0].ids, ['cherry-blossom-lake'], 'unknown ids are left out');
+  assert.equal(rows[1].kind, 'season');
+  assert.equal(rows[1].title, 'Right now: Winter');
+  assert.equal(rows[1].badge, 'In season');
+  assert.ok(rows[1].ids.includes('winter-lake'));
   assert.ok(!rows.some(r => r.kind === 'recent'), 'Recently used needs two looks');
   const anytime = rows.find(r => r.kind === 'anytime');
   assert.ok(anytime?.ids.includes('pixel-night-town'), 'a picture without a season still has a home');

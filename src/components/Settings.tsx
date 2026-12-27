@@ -18,7 +18,9 @@ import { DIAGNOSTICS_AVAILABLE, type AppSettingsSnapshot } from '../data/overlay
 import { TEXT } from '../data/platform';
 import { EFFECT_ICON } from './seasonUi';
 import Switch from './Switch';
+import UpdatesSection from './UpdatesSection';
 import { WeatherSetup, useWeather } from './WeatherTimeWidget';
+import LockScreenSetting from './LockScreenSetting';
 
 interface SettingsProps {
   devDiagnostics: boolean;
@@ -170,7 +172,9 @@ export default function Settings(p: SettingsProps) {
           <Switch on={p.quickControls} label="Show the Skypaw button on the desktop" onToggle={() => p.onQuickControlsChange(!p.quickControls)} />
         </Row>
         <WeatherRow startEditing={p.focus === 'weather'} />
+        <LockScreenSetting />
       </section>
+      <UpdatesSection />
 
       <details className="ft">
         <summary>Fine-tune</summary>
@@ -225,7 +229,6 @@ export default function Settings(p: SettingsProps) {
             <h3 className="ft-h" id="ft-about-title">About</h3>
             <dl className="details-facts">
               <div><dt>Version</dt><dd>Skypaw {__APP_VERSION__} {TEXT.aboutVersion}</dd></div>
-              <div><dt>Updates</dt><dd>{TEXT.aboutUpdates}</dd></div>
               {monitors === null ? (
                 <div><dt>Displays</dt><dd>Reading displays…</dd></div>
               ) : monitors.length === 0 ? (

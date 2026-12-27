@@ -8,6 +8,7 @@ import { coverFrame, objectPosition, type FocalPoint } from '../data/wallpaperFr
 import { useDisplayLayout } from '../hooks/useDisplayLayout';
 import { spanFraming } from '../data/displayLayout';
 import { useFramePolicy, usePerfProfile } from '../hooks/useFramePolicy';
+import { useUserLibrary } from '../data/userLibraryStore';
 
 /** Viewport in device pixels; follows window resizes and DPI (scaling) changes. */
 function useDeviceViewport(): { w: number; h: number; dpr: number } {
@@ -178,6 +179,8 @@ export default function DesktopView() {
   // One frame policy for the whole desktop layer (Rain + ambient effects):
   // performance mode, battery reduction, pause while the screen is off or locked.
   useFramePolicy(usePerfProfile());
+  // The user's own wallpapers: re-render when they change (an edit replaces the picture in place).
+  useUserLibrary();
 
   // Listen for config updates pushed from the main ATMOS window
   useEffect(() => {

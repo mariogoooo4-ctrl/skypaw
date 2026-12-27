@@ -1,6 +1,6 @@
 [package]
 name = "atmos"
-version = "1.0.2"
+version = "1.1.0"
 description = "ATMOS - ambient live wallpapers and weather effects for Windows"
 authors = ["ATMOS"]
 edition = "2024"
@@ -18,7 +18,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# protocol-asset: the webviews load My wallpapers from the app data folder (scope in tauri.conf.json).
+tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
 tauri-plugin-opener = "2"
 # One running copy per session; a second launch focuses the first (MIT OR Apache-2.0).
 tauri-plugin-single-instance = "2"
@@ -26,6 +27,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }
 raw-window-handle = "0.6"
+# In-app updates (MIT OR Apache-2.0). The system TLS stack (SChannel / Security.framework)
+# instead of rustls, so no C toolchain (ring) is needed and the macOS check builds on Windows.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
+tauri-plugin-process = "2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = [
@@ -42,6 +47,11 @@ windows = { version = "0.58", features = [
     "Win32_System_StationsAndDesktops",
     # Primary mouse button for snow cursor play (cursor_play.rs)
     "Win32_UI_Input_KeyboardAndMouse",
+    # IVirtualDesktopManager: windows on other virtual desktops keep their snow (window_tracker.rs)
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    # Lock screen picture (lock_screen.rs): WinRT LockScreen + StorageFile
+    "Foundation", "Storage", "Storage_Streams", "System", "System_UserProfile",
 ] }
 # WebView2 memory-usage target for the hidden main window (TASK 042). Both are
 # already compiled in via Tauri/wry; pinned to the exact versions in Cargo.lock

@@ -20,6 +20,23 @@ import {
 import type { Rng } from './timestep.ts';
 import { noise3 } from '../ambient/common.ts';
 
+/**
+ * Parked surfaces: a window that is hidden but not closed (it is on another virtual desktop
+ * or Space) keeps its snow outside the simulation until it is back. Dropped after this long
+ * (s), or once the backend no longer lists the window at all.
+ */
+export const PARK_TTL_S = 30 * 60;
+/** At most this many parked surfaces are kept (the oldest goes first). */
+export const MAX_PARKED = 64;
+/**
+ * This many windows leaving in one sync is a desktop switch even when the backend did not
+ * mark them parked: they are parked too (a real close of that many windows at the same
+ * instant is rare, and its snow then simply leaves with the windows instead of falling).
+ */
+export const DESK_SWITCH_MIN = 3;
+/** After a restore or a resume, a surface sheds nothing for this long (s): no spray, no calving. */
+export const CALM_S = 1.5;
+
 /** Shared air motion for falling flakes: eddy size in px and how fast the eddy field evolves. */
 const EDDY_PX = 380;
 const EDDY_TIME = 0.16;
@@ -146,6 +163,14 @@ export class SnowSim implements BallHost {
   /** Large-window suspension: screen regions (CSS px) where snow is hidden and frozen. */
   suspendRegions: VisibleRect[] = [];
   private readonly suspendedSurfaces = new Set<SnowSurface>();
+  /**
+   * Parked surfaces by window id: windows on another virtual desktop / Space. Not drawn,
+   * not simulated, not hit by flakes or snowballs; restored exactly when the window is back.
+   * `explicit`: the backend said so (it is dropped when the backend stops listing it).
+   */
+  readonly parked = new Map<number, { s: SnowSurface; since: number; explicit: boolean }>();
+  /** Surfaces just restored or resumed: sim time until which they shed nothing. */
+  private readonly calmUntil = new Map<SnowSurface, number>();
   /** Shovelled banks are packed snow: they may stand above the natural drift cap. */
   private readonly bankAllow = new Map<SnowSurface, Float32Array>();
   readonly stats: SimStats = { massAdded: 0, massMelted: 0, massLost: 0, massRemoved: 0, steps: 0 };
@@ -214,7 +239,26 @@ export class SnowSim implements BallHost {
   }
 
   private refreshSuspended(): void {
+    const before = this.suspendedSurfaces.size ? [...this.suspendedSurfaces] : null;
     this.suspendedSurfaces.clear();
+    this.fillSuspended();
+    // Resumed ledges come back calm: whatever changed while they were frozen (wind-shaped
+    // caps) must not make them calve or spray the moment they are visible again.
+    if (before) for (const s of before) if (!this.suspendedSurfaces.has(s)) this.calm(s);
+  }
+
+  /** Give a surface CALM_S of calm (no grains shed off it, no avalanche spray). */
+  private calm(s: SnowSurface): void { this.calmUntil.set(s, this.time + CALM_S); }
+
+  isCalm(s: SnowSurface): boolean {
+    const t = this.calmUntil.get(s);
+    if (t === undefined) return false;
+    if (t > this.time) return true;
+    this.calmUntil.delete(s);
+    return false;
+  }
+
+  private fillSuspended(): void {
     if (!this.suspendRegions.length) return;
     for (const s of this.surfaceList) {
       if (s.kind !== 'window') continue;
@@ -267,16 +311,27 @@ export class SnowSim implements BallHost {
    * shed a fraction of the snow, resizes re-map columns by world position,
    * closed/minimised windows release their visible snow.
    * `blockers` = every window rect (incl. ATMOS UI) for ground visibility.
+   * `parkedIds` = windows that are hidden but not closed (another virtual desktop or
+   * Space): their surfaces are parked with their snow and restored when they are back.
+   * Many windows leaving at once is treated as a desktop switch too (DESK_SWITCH_MIN).
    */
-  syncWindows(windows: readonly WindowInput[], blockers: VisibleRect[], nowSec: number): void {
+  syncWindows(windows: readonly WindowInput[], blockers: VisibleRect[], nowSec: number, parkedIds: readonly number[] = []): void {
     this.blockers = blockers;
     const stamp = ++this.stampCounter;
+    const parkedSet = new Set(parkedIds);
     for (const w of windows) {
       const width = w.right - w.left;
       let s = this.surfaces.get(w.id);
       if (!s) {
-        s = createSurface(w.id, 'window', w.left, w.top, width, w.cornerR);
-        this.addSurface(s);
+        const p = this.parked.get(w.id);
+        if (p) {
+          s = p.s;
+          this.parked.delete(w.id);
+          this.unpark(s, w);
+        } else {
+          s = createSurface(w.id, 'window', w.left, w.top, width, w.cornerR);
+          this.addSurface(s);
+        }
       } else if (s.left !== w.left || s.top !== w.top || s.width !== width) {
         const ms = this.moveState.get(w.id);
         const sameWidth = Math.max(1, Math.ceil(width / COLUMN)) === s.inner;
@@ -297,15 +352,75 @@ export class SnowSim implements BallHost {
       this.moveState.set(w.id, { x: w.left, y: w.top, t: nowSec });
     }
     const gone = this.surfaceList.filter(s => s.kind === 'window' && s.stamp !== stamp);
+    // A desktop switch: several windows leave in the same sync. They are parked even when
+    // the backend did not mark them, so nothing falls off the windows of the old desktop.
+    let unexplained = 0;
+    for (const s of gone) if (!parkedSet.has(s.id)) unexplained++;
+    const deskSwitch = unexplained >= DESK_SWITCH_MIN;
     for (const s of gone) {
-      this.removeSurface(s, true);
+      if (parkedSet.has(s.id)) this.park(s, nowSec, true);
+      else if (deskSwitch) this.park(s, nowSec, false);
+      else this.removeSurface(s, true);
       this.moveState.delete(s.id);
+    }
+    // Parked housekeeping: a window the backend stops listing closed while it was away;
+    // anything parked too long (or beyond the budget) is dropped. Its snow was not
+    // visible, so it leaves with the window.
+    for (const [id, p] of this.parked) {
+      if (parkedSet.has(id)) p.explicit = true;
+      else if (p.explicit) { this.dropParked(id); continue; }
+      if (nowSec - p.since > PARK_TTL_S) this.dropParked(id);
+    }
+    if (this.parked.size > MAX_PARKED) {
+      const byAge = [...this.parked.entries()].sort((a, b) => a[1].since - b[1].since);
+      for (let i = 0; i < byAge.length - MAX_PARKED; i++) this.dropParked(byAge[i][0]);
     }
     this.geometryDirty = true;
   }
 
+  /** Total snow held by parked surfaces. */
+  parkedMass(): number {
+    let m = 0;
+    for (const p of this.parked.values()) m += surfaceMass(p.s);
+    return m;
+  }
+
+  /** Take a surface out of the simulation with all its snow (nothing is released). */
+  private park(s: SnowSurface, nowSec: number, explicit: boolean): void {
+    this.surfaces.delete(s.id);
+    const i = this.surfaceList.indexOf(s);
+    if (i >= 0) this.surfaceList.splice(i, 1);
+    this.suspendedSurfaces.delete(s);
+    this.calmUntil.delete(s);
+    this.parked.set(s.id, { s, since: nowSec, explicit });
+    this.geometryDirty = true;
+  }
+
+  /**
+   * Put a parked surface back exactly as it was. A window that was resized while away is
+   * re-shaped; snow without support then leaves quietly (it was never seen falling).
+   */
+  private unpark(s: SnowSurface, w: WindowInput): void {
+    const width = w.right - w.left;
+    this.addSurface(s);
+    if (s.left !== w.left || s.top !== w.top || s.width !== width || s.cornerR !== w.cornerR) {
+      s.vis.fill(0);
+      this.applySpills(s, w.left, w.top, width, w.cornerR);
+    }
+    this.calm(s);
+  }
+
+  private dropParked(id: number): void {
+    const p = this.parked.get(id);
+    if (!p) return;
+    this.stats.massRemoved += surfaceMass(p.s);
+    this.parked.delete(id);
+    this.bankAllow.delete(p.s);
+  }
+
   clear(): void {
     for (const s of this.surfaceList) { s.h.fill(0); s.fresh.fill(0); }
+    for (const p of this.parked.values()) { p.s.h.fill(0); p.s.fresh.fill(0); }
     this.loose.n = 0;
     for (const b of this.balls) { b.alive = false; this.physics.remove(b); }
     this.balls.length = 0;
@@ -317,6 +432,7 @@ export class SnowSim implements BallHost {
   totalMass(): number {
     let m = 0;
     for (const s of this.surfaceList) m += surfaceMass(s);
+    m += this.parkedMass();
     m += this.loose.totalMass();
     for (const b of this.balls) if (b.alive) m += b.mass;
     if (this.carry.active) m += this.carry.mass;
@@ -689,7 +805,7 @@ export class SnowSim implements BallHost {
         // Suspension must not melt the drift it keeps visible (taskbar).
         if (p.meltingEnabled && !this.suspendRegions.length) this.stats.massMelted += thaw(s, dt);
         this.overflow(s);
-        if (s.lastSlide > AVALANCHE_T && s.vis[s.lastSlideCol]) this.avalancheSpray(s, s.lastSlideCol, s.lastSlide);
+        if (s.lastSlide > AVALANCHE_T && s.vis[s.lastSlideCol] && !this.isCalm(s)) this.avalancheSpray(s, s.lastSlideCol, s.lastSlide);
       }
     }
 
@@ -721,6 +837,7 @@ export class SnowSim implements BallHost {
       }
     }
     s.h.fill(0); s.fresh.fill(0);
+    this.calmUntil.delete(s);
     this.surfaces.delete(s.id);
     const i = this.surfaceList.indexOf(s);
     if (i >= 0) this.surfaceList.splice(i, 1);
@@ -914,10 +1031,15 @@ export class SnowSim implements BallHost {
   /** Drop bank allowances of surfaces that were removed or resized. */
   private pruneBanks(): void {
     if (!this.bankAllow.size) return;
-    for (const [s, a] of this.bankAllow) if (a.length !== s.cols || this.surfaces.get(s.id) !== s) this.bankAllow.delete(s);
+    for (const [s, a] of this.bankAllow) {
+      const live = this.surfaces.get(s.id) === s || this.parked.get(s.id)?.s === s;
+      if (a.length !== s.cols || !live) this.bankAllow.delete(s);
+    }
   }
 
   private overflow(s: SnowSurface): void {
+    // Just restored / resumed: excess stays put (or flows to a neighbour) for a moment.
+    const calm = this.isCalm(s);
     let budget = 6;
     const fwd = (this.stats.steps & 1) === 0;   // alternate sweep direction: no left/right bias
     for (let k = 0; k < s.cols && budget > 0; k++) {
@@ -936,7 +1058,7 @@ export class SnowSim implements BallHost {
         const room = Math.max(l, r);
         if (room > 0.05 && to >= 0 && to < s.cols) {
           const m = take(s, c, Math.min(ex, room)); s.h[to] += m; s.fresh[to] += m;
-        } else if (s.kind !== 'ground') {
+        } else if (s.kind !== 'ground' && !calm) {
           const m = take(s, c, ex);
           this.loose.add(LOOSE_GRAIN, colX(s, c) + (this.rng() - 0.5) * COLUMN, s.top + 1.5,
             (this.rng() - 0.5) * 30 + this.windPx * 0.3, 20 + this.rng() * 40, 0.8 + this.rng() * 1.2, m, 0.95);
@@ -947,7 +1069,7 @@ export class SnowSim implements BallHost {
       // Cornice: it keeps loading (visibly bulging past its cap) and only
       // calves once it carries a real load — an occasional clump sliding off
       // the corner, not a constant trickle.
-      if (ex < Math.max(2, s.cap[c] * 0.6)) continue;
+      if (calm || ex < Math.max(2, s.cap[c] * 0.6)) continue;
       const m = take(s, c, ex);
       const n = Math.min(5, Math.max(1, Math.ceil(m / 1.5)));
       const dir = i < 0 ? -1 : 1;

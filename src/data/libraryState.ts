@@ -15,6 +15,8 @@ export interface LibraryState {
    * on every launch). Absent in libraries saved before RC1.
    */
   seededPresets?: string[];
+  /** When each wallpaper was last put on the desktop (ms; sort "Recently used"). Bounded to USED_AT_MAX. */
+  usedAt?: Record<string, number>;
 }
 
 export interface LibraryAPI extends LibraryState {
@@ -25,10 +27,13 @@ export interface LibraryAPI extends LibraryState {
   renameCollection: (id: string, name: string) => void;
   addToCollection: (collectionId: string, wallpaperId: string) => void;
   removeFromCollection: (collectionId: string, wallpaperId: string) => void;
+  /** Move a wallpaper inside a collection (manual order). */
+  moveInCollection: (collectionId: string, wallpaperId: string, toIndex: number) => void;
 }
 
 export const LS_LIBRARY = 'atmos-library';
 export const RECENTLY_VIEWED_MAX = 12;
+export const USED_AT_MAX = 300;
 
 const BUDAPEST_CHRISTMAS_COLLECTION: Collection = {
   id: 'preset-budapest-christmas',
@@ -138,6 +143,12 @@ export function parseLibrary(raw: string | null | undefined, available?: Readonl
     collections,
   };
   if (Array.isArray(o.seededPresets)) loaded.seededPresets = strings(o.seededPresets);
+  if (o.usedAt && typeof o.usedAt === 'object' && !Array.isArray(o.usedAt)) {
+    const used = Object.entries(o.usedAt as Record<string, unknown>)
+      .filter((e): e is [string, number] => !!e[0] && typeof e[1] === 'number' && Number.isFinite(e[1]))
+      .sort((a, b) => b[1] - a[1]).slice(0, USED_AT_MAX);
+    if (used.length) loaded.usedAt = Object.fromEntries(used);
+  }
   return ensurePresetCollections(loaded, available);
 }
 
@@ -158,8 +169,40 @@ export function toggleFavorite(s: LibraryState, id: string): LibraryState {
   return { ...s, favorites: s.favorites.includes(id) ? s.favorites.filter(x => x !== id) : [...s.favorites, id] };
 }
 
-export function addRecentlyViewed(s: LibraryState, id: string): LibraryState {
-  return { ...s, recentlyViewed: [id, ...s.recentlyViewed.filter(x => x !== id)].slice(0, RECENTLY_VIEWED_MAX) };
+export function addRecentlyViewed(s: LibraryState, id: string, now: number = Date.now()): LibraryState {
+  const used = Object.entries({ ...(s.usedAt ?? {}), [id]: now }).sort((a, b) => b[1] - a[1]).slice(0, USED_AT_MAX);
+  return { ...s, recentlyViewed: [id, ...s.recentlyViewed.filter(x => x !== id)].slice(0, RECENTLY_VIEWED_MAX), usedAt: Object.fromEntries(used) };
+}
+
+/** Forget a wallpaper everywhere (the user deleted one of their own pictures). Same object when it is nowhere. */
+export function forgetWallpaper(s: LibraryState, id: string): LibraryState {
+  const inCol = s.collections.some(c => c.wallpaperIds.includes(id));
+  if (!s.favorites.includes(id) && !s.recentlyViewed.includes(id) && !inCol && !(s.usedAt && id in s.usedAt)) return s;
+  const usedAt = s.usedAt ? { ...s.usedAt } : undefined;
+  if (usedAt) delete usedAt[id];
+  return {
+    ...s,
+    favorites: s.favorites.filter(x => x !== id),
+    recentlyViewed: s.recentlyViewed.filter(x => x !== id),
+    collections: inCol ? s.collections.map(c => (c.wallpaperIds.includes(id) ? { ...c, wallpaperIds: c.wallpaperIds.filter(x => x !== id) } : c)) : s.collections,
+    ...(usedAt ? { usedAt } : {}),
+  };
+}
+
+/** Put a wallpaper back where it was before forgetWallpaper (Undo): favourites and collection places. */
+export function rememberWallpaper(s: LibraryState, id: string, before: LibraryState): LibraryState {
+  const fav = before.favorites.includes(id) && !s.favorites.includes(id);
+  const cols = s.collections.map(c => {
+    const old = before.collections.find(b => b.id === c.id);
+    const i = old ? old.wallpaperIds.indexOf(id) : -1;
+    if (i < 0 || c.wallpaperIds.includes(id)) return c;
+    const ids = [...c.wallpaperIds];
+    ids.splice(Math.min(i, ids.length), 0, id);
+    return { ...c, wallpaperIds: ids };
+  });
+  const fi = before.favorites.indexOf(id);
+  const favorites = fav ? [...s.favorites.slice(0, fi), id, ...s.favorites.slice(fi)] : s.favorites;
+  return { ...s, favorites, collections: cols };
 }
 
 export function createCollection(s: LibraryState, name: string, now: number): LibraryState {
@@ -184,6 +227,18 @@ export function addToCollection(s: LibraryState, collectionId: string, wallpaper
     collections: s.collections.map(c =>
       c.id === collectionId && !c.wallpaperIds.includes(wallpaperId) ? { ...c, wallpaperIds: [...c.wallpaperIds, wallpaperId] } : c),
   };
+}
+
+/** Manual order inside a collection: move `wallpaperId` to `toIndex` (same object when nothing moves). */
+export function moveInCollection(s: LibraryState, collectionId: string, wallpaperId: string, toIndex: number): LibraryState {
+  const c = s.collections.find(x => x.id === collectionId);
+  if (!c) return s;
+  const from = c.wallpaperIds.indexOf(wallpaperId);
+  const to = Math.max(0, Math.min(c.wallpaperIds.length - 1, Math.round(toIndex)));
+  if (from < 0 || from === to) return s;
+  const ids = c.wallpaperIds.filter(x => x !== wallpaperId);
+  ids.splice(to, 0, wallpaperId);
+  return { ...s, collections: s.collections.map(x => (x.id === collectionId ? { ...x, wallpaperIds: ids } : x)) };
 }
 
 export function removeFromCollection(s: LibraryState, collectionId: string, wallpaperId: string): LibraryState {

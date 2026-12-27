@@ -146,6 +146,15 @@ Everything lives in this one public repository:
   universal `Skypaw-Mac.dmg` (macOS) and attaches them, with `SHA256SUMS.txt`, to a GitHub
   Release of this repository, marked Latest. The site links to
   `releases/latest/download/<file>`, so it never needs editing for a new version.
+- **In-app updates:** with the repository secret `TAURI_SIGNING_PRIVATE_KEY` (Settings >
+  Secrets and variables > Actions; the whole content of the updater key file, whose public
+  half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`), the builds are signed for
+  the updater and the release also gets `Skypaw-Mac.app.tar.gz` and `latest.json`
+  (`scripts/updater_manifest.py`). Installed apps read
+  `releases/latest/download/latest.json` (at start and every 6 hours), download and verify the
+  new version and offer a restart. Without the secret the release is as before, without
+  `latest.json`, and apps find no update. Never lose the key: without it no installed copy
+  accepts another update.
 
 ## Publish a version
 
@@ -158,7 +167,8 @@ Everything lives in this one public repository:
    git push origin v1.0.1
    ```
 
-3. Watch **Actions > Release**. When it is green, the release page has the three files.
+3. Watch **Actions > Release**. When it is green, the release page has the three files
+   (five with the updater key: also `Skypaw-Mac.app.tar.gz` and `latest.json`).
 
 A dry run (build only, nothing published): **Actions > Release > Run workflow** with
 "publish" unticked; the files are kept as workflow artifacts for 14 days.
@@ -191,6 +201,10 @@ def adapt_release_workflow(text: str) -> str:
 #   Skypaw-Setup.exe   Windows NSIS setup (per-user, no admin), built by scripts/build-release.ps1
 #   Skypaw-Mac.dmg     macOS disk image, one universal app (Apple silicon + Intel), ad-hoc signed
 #   SHA256SUMS.txt     hashes of both
+#
+# With the repository secret TAURI_SIGNING_PRIVATE_KEY the builds are also signed for the in-app
+# updater and the release gets Skypaw-Mac.app.tar.gz and latest.json (what installed apps read);
+# without it the release is as above and apps find no update.
 #
 # Runs on a pushed tag v* (must match the app version, e.g. v1.0.0) or by hand
 # (Actions > Release > Run workflow; without "publish" it is a dry run). See RELEASING.md.

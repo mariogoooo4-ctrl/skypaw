@@ -1,0 +1,22 @@
+/* In-app updates: the "ready" card (UpdateBanner.tsx) and Settings > Updates (UpdatesSection.tsx).
+   Same tokens and surfaces as the toast in hub.css; bottom-right so it never covers a toast;
+   above the sheets (60), below the first-run welcome (70) and toasts (80). */
+
+.update-banner-region { position: fixed; right: 24px; bottom: 24px; z-index: 65; pointer-events: none; }
+.update-banner {
+  display: flex; align-items: center; gap: 12px; max-width: min(420px, 100vw - 48px); padding: 10px 10px 10px 12px;
+  border-radius: var(--hb-r-card); background: var(--hb-card3); border: 1px solid var(--hb-line2);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); pointer-events: auto;
+  animation: sp-update-in 160ms cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes sp-update-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .update-banner { animation: none; } }
+.update-banner .atmos-logo { width: 26px; height: 26px; flex: none; }
+.update-banner-text { display: grid; min-width: 0; font: 13px/18px var(--font); color: var(--hb-t2); }
+.update-banner-text strong { font: 600 14px/20px var(--font); color: var(--hb-t1); }
+.update-banner .btn-primary { flex: none; background: var(--hb-accf); color: #fff; border-radius: var(--hb-r-btn); }
+.update-banner .btn-primary:hover:not(:disabled) { background: var(--hb-accf-hover); box-shadow: none; }
+.update-banner :focus-visible { outline: none; box-shadow: 0 0 0 2px var(--hb-card3), 0 0 0 4px var(--hb-acc); }
+
+.updates-progress { height: 4px; margin-top: 8px; max-width: 280px; border-radius: 2px; background: var(--hb-line2); overflow: hidden; }
+.updates-progress > div { height: 100%; border-radius: 2px; background: var(--hb-acc); transition: width 160ms linear; }

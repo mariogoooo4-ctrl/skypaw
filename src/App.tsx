@@ -20,6 +20,7 @@ import DetailsSheet from './components/DetailsSheet';
 import Settings from './components/Settings';
 import Sheet from './components/Sheet';
 import UndoToast, { type ToastData } from './components/UndoToast';
+import UpdateBanner from './components/UpdateBanner';
 import Onboarding from './components/Onboarding';
 import { firstRunOf, markOnboarded, markWelcomeStarted } from './data/onboarding';
 import PageBoundary from './components/PageBoundary';
@@ -55,8 +56,16 @@ import {
 import { toNavPage } from './data/navigation';
 import type { EffectsAPI } from './data/appTypes';
 import { createPendingGate } from './data/pendingGate';
-import { TEXT } from './data/platform';
+import { IS_MAC, TEXT } from './data/platform';
+import './library.css';
+import WallpaperCreator, { type CreatorStart } from './components/WallpaperCreator';
+import { useUserLibrary, commitUserLibrary, reconcileUserLibrary, purgeTrash, userLibrary as currentUserLibrary, TRASH_GRACE_MS } from './data/userLibraryStore';
+import { moveUserWallpaper, restoreUserWallpaper, trashUserWallpaper, STILL_PROFILE } from './data/userWallpapers';
+import { acceptTypes, looksLikeImage, ImportError } from './data/imagePipeline';
+import { importPictureFile } from './data/userImport';
+import { CARD_DRAG_TYPE } from './components/LookCard';
 import { loadRecentScenes, persistRecentScenes, pushRecentScene, type RecentScene } from './data/recentScenes';
+import { useLockScreenSync } from './hooks/useLockScreenSync';
 
 // Store types live in data/appTypes.ts (no App.tsx ↔ component import cycle); re-exported for existing imports.
 export type { Page, EffectsAPI, SeasonAPI } from './data/appTypes';
@@ -67,11 +76,12 @@ function sceneWallpaperId(): string | null {
   return c.active ? c.wallpaperId : null;
 }
 
-const AVAILABLE_IDS: ReadonlySet<string> = new Set(wallpapers.map(w => w.id));
+/** Every wallpaper id of the library now (the user's own pictures come and go). */
+const availableIds = (): ReadonlySet<string> => new Set(wallpapers.map(w => w.id));
 const titleOf = (id: string | null | undefined) => wallpapers.find(w => w.id === id)?.title ?? 'This picture';
 
 /** A sheet over Browse (RC8): Settings, or a wallpaper's details. */
-type SheetState = null | { kind: 'settings'; focus?: 'weather' } | { kind: 'details'; id: string; newCollection?: boolean };
+type SheetState = null | { kind: 'settings'; focus?: 'weather' } | { kind: 'details'; id: string; newCollection?: boolean } | { kind: 'creator'; start: CreatorStart };
 
 /** What Undo brings back after a look was applied (RC8). */
 interface UndoSnapshot { wallpaperId: string | null; effects: EffectsState; selection: SceneSelection; season: SeasonState }
@@ -99,6 +109,10 @@ function App() {
   const appRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
 
+  // ── My wallpapers (src/data/userLibraryStore.ts): this window is the only writer ──
+  const userLib = useUserLibrary();
+  useEffect(() => { reconcileUserLibrary().catch(() => {}); }, []);
+
   // ── Library state ──────────────────────────────────────────────────────────
   // Built-in collections are offered only when their wallpapers exist in this build (RC2).
   const [libState, setLibState] = useState(() => loadLibrary(undefined, new Set(wallpapers.map(w => w.id))));
@@ -111,6 +125,7 @@ function App() {
   // config before they wrote it (it would flip the profile back; see pendingGate.ts).
   const [wallpaperGate] = useState(createPendingGate);
   const scene = sceneProfileFor(sceneWallpaper);
+  useLockScreenSync(sceneWallpaper);   // Settings › Lock screen: the desktop's wallpaper, still, on the lock screen
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
 
@@ -319,6 +334,7 @@ function App() {
     if (a.type === 'season') { selectSeason(a.id); return; }
     if (a.type === 'amount') { setAmount(a.amount); return; }
     if (a.type === 'nextLook') { nextLook(a.dir); return; }
+    if (a.type === 'favorite') { setLibState(prev => (prev.favorites.includes(a.id) === a.on ? prev : lib.toggleFavorite(prev, a.id))); return; }
     setEffectsState(prev => reduceEffects(prev, a));
   });
   // Old page names (seasons, wallpapers, effects, collection) open Browse; 'settings' opens the Settings sheet.
@@ -353,11 +369,12 @@ function App() {
   const renameCollection = useCallback((id: string, name: string) => setLibState(prev => lib.renameCollection(prev, id, name)), []);
   const addToCollection = useCallback((collectionId: string, wallpaperId: string) => setLibState(prev => lib.addToCollection(prev, collectionId, wallpaperId)), []);
   const removeFromCollection = useCallback((collectionId: string, wallpaperId: string) => setLibState(prev => lib.removeFromCollection(prev, collectionId, wallpaperId)), []);
+  const moveInCollection = useCallback((collectionId: string, wallpaperId: string, to: number) => setLibState(prev => lib.moveInCollection(prev, collectionId, wallpaperId, to)), []);
 
   const library: LibraryAPI = {
     ...libState,
     toggleFavorite, addRecentlyViewed, createCollection,
-    deleteCollection, renameCollection, addToCollection, removeFromCollection,
+    deleteCollection, renameCollection, addToCollection, removeFromCollection, moveInCollection,
   };
 
   // ── Effects callbacks ──────────────────────────────────────────────────────
@@ -466,17 +483,21 @@ function App() {
    */
   const applyLook = useCallback((wallpaperId: string, lookId?: string): Promise<unknown> | null => {
     const target = sceneProfileFor(wallpaperId);
-    const preset = lookId ? sceneInProfile(target, lookIdOf(lookId)) : lookForWallpaper(wallpaperId, target, sceneSelRef.current);
+    // The user's own wallpapers start with the look chosen in the creator; "No effects" stops the effects.
+    const own = currentUserLibrary().items.find(w => w.id === wallpaperId);
+    const ownLook = !lookId && own?.lookId ? sceneInProfile(target, own.lookId) : null;
+    const preset = lookId ? sceneInProfile(target, lookIdOf(lookId)) : ownLook ?? lookForWallpaper(wallpaperId, target, sceneSelRef.current);
     const onDesktop = sceneWallpaperId() === wallpaperId;
     const running = activeSceneOf(effectsRef.current, target, sceneSelRef.current.selected);
     if (onDesktop && (!preset || (running.kind === 'scene' && running.preset.id === preset.id))) return null;
     const done = onDesktop ? Promise.resolve() : selectDesktopWallpaper(wallpaperId);
+    if (own?.profileId === STILL_PROFILE && !lookId) turnOffScene();
     if (preset) {
       setSceneSel(prev => selectScene(prev, target, preset.id));
       setRawEffects(prev => withLevel(applyScenePresetTo(prev, preset, target), target, amountRef.current));
     }
     return done;
-  }, [selectDesktopWallpaper]);
+  }, [selectDesktopWallpaper, turnOffScene]);
 
   /** A card / Apply click: the look goes on the desktop at once, with an Undo toast (or Skypaw's error line). */
   const handleApply = useCallback((wallpaperId: string, lookId?: string) => {
@@ -536,7 +557,7 @@ function App() {
   /** Apply a mix: its picture (if it recorded one) and its effects, validated for that picture. */
   const applyMix = useCallback((config: SavedConfig) => {
     const before = snapshot();
-    const wid = mixWallpaper(config, AVAILABLE_IDS) ?? sceneWallpaperId();
+    const wid = mixWallpaper(config, availableIds()) ?? sceneWallpaperId();
     const target = sceneProfileFor(wid);
     if (wid && wid !== sceneWallpaperId()) selectDesktopWallpaper(wid).catch(() => {});
     setRawEffects(prev => {
@@ -571,6 +592,72 @@ function App() {
     showToast({ text: `Added ${titleOf(wallpaperId)} to “${name}”` });
   }, [showToast]);
 
+  // ── My wallpapers: add (picker, drop), create a sky, edit, delete with Undo, reorder ──
+  const libRef = useRef(libState);
+  libRef.current = libState;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(0);
+  const [dropping, setDropping] = useState(false);
+  const dragDepth = useRef(0);
+  const openPicker = useCallback(() => fileInput.current?.click(), []);
+  const importFiles = useCallback(async (files: File[]) => {
+    const pics = files.filter(looksLikeImage);
+    if (!pics.length) {
+      if (files.length) showToast({ text: 'Those files aren’t pictures I can use. Try a JPEG, PNG or WebP.', mascot: true });
+      return;
+    }
+    if (pics.length === 1) { setSheet({ kind: 'creator', start: { mode: 'photo', file: pics[0] } }); return; }
+    setImporting(pics.length);
+    let first = '', ok = 0, why = '';
+    for (const f of pics.slice(0, 50)) {
+      try { const id = await importPictureFile(f); if (!first) first = id; ok++; }
+      catch (e) { why = e instanceof ImportError ? e.message : why; }
+    }
+    setImporting(0);
+    if (!ok) { showToast({ text: why || 'None of those pictures could be opened.', mascot: true, timeout: 10_000 }); return; }
+    const skipped = pics.length - ok + Math.max(0, files.length - pics.length);
+    showToast({ text: `Added ${ok} ${ok === 1 ? 'picture' : 'pictures'} to My wallpapers${skipped ? ` (${skipped} skipped)` : ''}`, action: { label: 'Put the first on', run: () => handleApplyRef.current(first) } });
+  }, [showToast]);
+  const createSky = useCallback(() => setSheet({ kind: 'creator', start: { mode: 'sky' } }), []);
+  const editUserWallpaper = useCallback((id: string) => setSheet({ kind: 'creator', start: { mode: 'edit', id } }), []);
+  const moveUser = useCallback((id: string, to: number) => commitUserLibrary(moveUserWallpaper(currentUserLibrary(), id, to)), []);
+  const deleteUserWallpaper = useCallback((id: string) => {
+    if (id === sceneWallpaperId()) { showToast({ text: 'That picture is on your desktop. Put another look on first, then delete it.', mascot: true }); return; }
+    const r = trashUserWallpaper(currentUserLibrary(), id, Date.now());
+    if (!r.removed) return;
+    const removed = r.removed, index = r.index, before = libRef.current;
+    commitUserLibrary(r.lib);
+    setLibState(prev => lib.forgetWallpaper(prev, id));
+    setSheet(cur => (cur?.kind === 'details' && cur.id === id ? null : cur));
+    // The files go once Undo is no longer offered (also at the next start if Skypaw closes first).
+    setTimeout(() => { purgeTrash().catch(() => {}); }, TRASH_GRACE_MS + 1000);
+    showToast({
+      text: `Deleted “${removed.title}”`, action: { label: 'Undo', run: () => {
+        if (!currentUserLibrary().trash.some(t => t.id === id)) { showToast({ text: 'Too late to undo: the picture is gone.', mascot: true }); return; }
+        commitUserLibrary(restoreUserWallpaper(currentUserLibrary(), removed, index));
+        setLibState(prev => lib.rememberWallpaper(prev, id, before));
+      } },
+    });
+  }, [showToast]);
+  const onCreatorSaved = useCallback((id: string, apply: boolean, isNew: boolean) => {
+    setSheet(null);
+    if (apply) { handleApplyRef.current(id); return; }
+    const w = currentUserLibrary().items.find(x => x.id === id);
+    if (isNew && w) showToast({ text: `Added “${w.title}” to My wallpapers`, action: { label: 'Put on desktop', run: () => handleApplyRef.current(id) } });
+    else if (w) showToast({ text: `Saved “${w.title}”` });
+  }, [showToast]);
+  const isFileDrag = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files') && ![...e.dataTransfer.types].includes(CARD_DRAG_TYPE);
+  const dropHandlers = {
+    onDragEnter: (e: React.DragEvent) => { if (!isFileDrag(e)) return; e.preventDefault(); dragDepth.current++; setDropping(true); },
+    onDragOver: (e: React.DragEvent) => { if (!isFileDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; },
+    onDragLeave: (e: React.DragEvent) => { if (!isFileDrag(e)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDropping(false); },
+    onDrop: (e: React.DragEvent) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault(); dragDepth.current = 0; setDropping(false);
+      importFiles([...e.dataTransfer.files]);
+    },
+  };
+
   const effectsAPI: EffectsAPI = {
     state: effectsState, savedConfigs,
     updateEffect, applyPreset, saveConfig, loadConfig: applyMix, renameConfig, deleteConfig,
@@ -599,13 +686,14 @@ function App() {
   const detailsOnDesktop = !!details && details.id === sceneWallpaper;
 
   return (
-    <div className="app app-rc8" ref={appRef}>
+    <div className="app app-rc8" ref={appRef} {...dropHandlers}>
       <main className="app-main" ref={mainRef}>
         <TopBar query={search} onQueryChange={onSearch} onOpenSettings={focus => setSheet({ kind: 'settings', focus })} settingsOpen={sheet?.kind === 'settings'} />
         <PageBoundary page="browse">
-          <Browse search={search} library={library} effectsAPI={effectsAPI} amount={amount} applyingId={applyingId} mixName={mixName}
+          <Browse search={search} library={library} userLibrary={userLib} effectsAPI={effectsAPI} amount={amount} applyingId={applyingId} mixName={mixName}
             onApply={handleApply} onDetails={(id, o) => setSheet({ kind: 'details', id, newCollection: o?.newCollection })}
-            onDeleteCollection={deleteCollectionWithUndo} onDeleteMix={deleteMixWithUndo} onAmount={setAmount} onSaveMix={saveMix} />
+            onDeleteCollection={deleteCollectionWithUndo} onDeleteMix={deleteMixWithUndo} onAmount={setAmount} onSaveMix={saveMix}
+            onAddPicture={openPicker} onCreateSky={createSky} onEditUser={editUserWallpaper} onDeleteUser={deleteUserWallpaper} onMoveUser={moveUser} />
         </PageBoundary>
       </main>
       {details && (
@@ -613,7 +701,12 @@ function App() {
           looks={visibleLooks(sceneProfileFor(details.id))} activeLookId={detailsOnDesktop && activeLook ? lookIdOf(activeLook.id) : null}
           onDesktop={detailsOnDesktop} applying={applyingId === details.id} library={library}
           onApply={handleApply} onNewCollection={newCollectionWith} onOpen={id => setSheet({ kind: 'details', id })} onClose={() => setSheet(null)}
-          startNewCollection={sheet?.kind === 'details' && !!sheet.newCollection} />
+          startNewCollection={sheet?.kind === 'details' && !!sheet.newCollection}
+          onEdit={details.user ? () => editUserWallpaper(details.id) : undefined} onDelete={details.user ? () => deleteUserWallpaper(details.id) : undefined} />
+      )}
+      {sheet?.kind === 'creator' && (
+        <WallpaperCreator key={sheet.start.mode === 'edit' ? sheet.start.id : sheet.start.mode === 'photo' ? `photo:${sheet.start.file.name}:${sheet.start.file.size}` : 'sky'}
+          start={sheet.start} onClose={() => setSheet(null)} onSaved={onCreatorSaved} />
       )}
       {sheet?.kind === 'settings' && (
         <Sheet labelledBy="settings-title" onClose={() => setSheet(null)} className="settings-sheet" focusKey={sheet.focus ?? 'settings'}>
@@ -627,7 +720,16 @@ function App() {
         </Sheet>
       )}
       {welcome && <Onboarding amount={amount} onPick={id => { applyLook(id); }} onAmount={setAmount} onDone={finishWelcome} />}
+      <input ref={fileInput} type="file" hidden multiple accept={acceptTypes(IS_MAC)} aria-hidden tabIndex={-1}
+        onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; importFiles(fs); }} />
+      {dropping && (
+        <div className="drop-layer" aria-hidden>
+          <div className="drop-card"><span className="drop-title">Drop to add to My wallpapers</span><span className="drop-sub">JPEG, PNG, WebP, BMP{IS_MAC ? ', HEIC' : ''}. The pictures are copied into Skypaw.</span></div>
+        </div>
+      )}
+      {importing > 0 && <div className="import-note" role="status">Adding {importing} {importing === 1 ? 'picture' : 'pictures'}…</div>}
       <UndoToast toast={toast} onDismiss={() => setToast(null)} />
+      <UpdateBanner />
     </div>
   );
 }

@@ -2,12 +2,15 @@
  * Browse rows and search (RC8 simplification, design/UX_SIMPLIFY.md §4).
  *
  * The one Browse screen is rows of picture cards, like a streaming app:
- *   1. Right now: <calendar season>      (badge "In season")
- *   2. Your favorites                    (only if any)
- *   3. Recently used                     (only if ≥ 2)
- *   4–6. The other three seasons, in calendar order
- *   7. Any time of year                  (wallpapers without a season, if any)
- *   8+. One row per collection, then "My mixes" (saved mixes, only if any)
+ *   1. Your favorites                    (only if any; first, so they are one look away)
+ *   2. My wallpapers                     (the user's own pictures, if any)
+ *   3. Right now: <calendar season>      (badge "In season")
+ *      My wallpapers comes here instead, as an "Add your own" invitation, while it is empty
+ *   4. Recently used                     (only if ≥ 2)
+ *   5–7. The other three seasons, in calendar order
+ *   8. Any time of year                  (wallpapers without a season, if any)
+ *   9+. One row per collection, then "My mixes" (saved mixes, only if any)
+ * An optional sort (librarySort.ts) orders the cards of every row except Recently used.
  * Search replaces the rows with one result grid. Pure functions over the
  * wallpaper list (type-only import, so the Node test runner can load this).
  */
@@ -18,7 +21,7 @@ import { profileForWallpaper } from '../scene/profiles.ts';
 import { EFFECT_LABELS, type EffectKey } from './effectsState.ts';
 import { styleOf, timeOf, STYLE_LABEL } from './hubFacets.ts';
 
-export type RowKind = 'season' | 'favorites' | 'recent' | 'anytime' | 'collection';
+export type RowKind = 'season' | 'favorites' | 'mine' | 'recent' | 'anytime' | 'collection';
 
 export interface LookRowData {
   id: string;
@@ -55,9 +58,13 @@ export interface RowInput {
   favorites: readonly string[];
   recent: readonly string[];
   collections: readonly Collection[];
+  /** The user's own wallpapers, in their order (My wallpapers). Absent: no such row. */
+  mine?: readonly string[];
+  /** Orders a row's ids (Browse's sort control); Recently used is never re-sorted. */
+  sort?: (ids: string[], row: RowKind) => string[];
 }
 
-export function buildRows({ wallpapers, calendar, favorites, recent, collections }: RowInput): LookRowData[] {
+export function buildRows({ wallpapers, calendar, favorites, recent, collections, mine, sort }: RowInput): LookRowData[] {
   const known = new Set(wallpapers.map(w => w.id));
   const keep = (ids: readonly string[]) => ids.filter(id => known.has(id));
   const rows: LookRowData[] = [];
@@ -68,9 +75,13 @@ export function buildRows({ wallpapers, calendar, favorites, recent, collections
     ids: ordered(wallpapers.filter(w => seasonOfWallpaper(w.id) === s)).map(w => w.id),
   });
   const [first, ...others] = seasonOrder(calendar);
-  rows.push(seasonRow(first, true));
   const fav = keep(favorites);
   if (fav.length > 0) rows.push({ id: 'favorites', kind: 'favorites', title: 'Your favorites', ids: fav });
+  const own = mine ? keep(mine) : null;
+  const mineRow: LookRowData | null = own ? { id: 'mine', kind: 'mine', title: 'My wallpapers', ids: own } : null;
+  if (mineRow && own!.length > 0) rows.push(mineRow);
+  rows.push(seasonRow(first, true));
+  if (mineRow && own!.length === 0) rows.push(mineRow);
   const rec = keep(recent);
   if (rec.length >= 2) rows.push({ id: 'recent', kind: 'recent', title: 'Recently used', ids: rec });
   for (const s of others) rows.push(seasonRow(s, false));
@@ -79,7 +90,8 @@ export function buildRows({ wallpapers, calendar, favorites, recent, collections
   for (const c of collections) {
     rows.push({ id: `collection-${c.id}`, kind: 'collection', collectionId: c.id, title: c.name, ids: keep(c.wallpaperIds) });
   }
-  return rows.filter(r => r.ids.length > 0 || r.kind === 'collection');
+  const shown = rows.filter(r => r.ids.length > 0 || r.kind === 'collection' || r.kind === 'mine');
+  return sort ? shown.map(r => (r.kind === 'recent' ? r : { ...r, ids: sort(r.ids, r.kind) })) : shown;
 }
 
 // ── Search ───────────────────────────────────────────────────────────────────

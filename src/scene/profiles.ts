@@ -16,7 +16,7 @@ import type { EffectConfig, EffectKey } from '../data/effectsState.ts';
 import { EFFECT_KEYS } from '../data/effectsState.ts';
 import { EXCLUSIVE_PAIRS, HARD_COST_CAP, isAvailableEffect, isFalling } from './effectRegistry.ts';
 import { SCENE_DEFS, type SceneBudgetSpec, type SceneDef, type SceneEffects, type SceneIntensity } from './scenes.ts';
-import { classifyWallpaper, WALLPAPER_SCENES, type WallpaperMeta } from './wallpaperProfiles.ts';
+import { classifyWallpaper, runtimeWallpaperProfile, WALLPAPER_SCENES, type WallpaperMeta } from './wallpaperProfiles.ts';
 
 export { WALLPAPER_SCENES } from './wallpaperProfiles.ts';
 
@@ -236,7 +236,8 @@ export function profileById(id: string): SceneProfile {
  */
 export function profileForWallpaper(wallpaperId: string | null | undefined, meta?: WallpaperMeta | null): SceneProfile {
   if (!wallpaperId) return OPEN_PROFILE;
-  const id = WALLPAPER_SCENES[wallpaperId] ?? (meta ? classifyWallpaper(meta) : null);
+  // The user's own wallpapers carry the profile they chose (runtime registry, wallpaperProfiles.ts).
+  const id = WALLPAPER_SCENES[wallpaperId] ?? runtimeWallpaperProfile(wallpaperId) ?? (meta ? classifyWallpaper(meta) : null);
   return id ? profileById(id) : OPEN_PROFILE;
 }
 

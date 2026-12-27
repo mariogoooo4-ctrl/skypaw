@@ -3,6 +3,7 @@ use std::sync::{Mutex, LazyLock};
 use tauri::{Emitter, Manager, WebviewWindow};
 
 mod weather_http;
+mod user_wallpapers;
 #[cfg(target_os = "windows")]
 mod desktop_wallpaper;
 mod system_wallpaper;
@@ -10,6 +11,7 @@ mod power_state;
 mod cursor_play;
 mod autostart;
 mod single_instance;
+mod lock_screen;
 
 use autostart::{get_autostart_state, set_autostart_state};
 
@@ -1151,6 +1153,9 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_opener::init())
+        // In-app updates from GitHub Releases (tauri.conf.json > plugins.updater; src/components/updateStore.ts).
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(settings)
         .manage(OverlayConfigStore::default())
         .setup(|app| {
@@ -1479,6 +1484,18 @@ pub fn run() {
             weather_http::weather_request,
             lab_enabled,
             lab_log,
+            lock_screen::lock_screen_support,
+            lock_screen::set_lock_screen_image,
+            lock_screen::restore_lock_screen,
+            // My wallpapers: the user's own pictures (user_wallpapers.rs)
+            user_wallpapers::user_wallpapers_dir,
+            user_wallpapers::user_wallpaper_new_id,
+            user_wallpapers::user_wallpaper_write,
+            user_wallpapers::user_wallpaper_read,
+            user_wallpapers::user_wallpaper_list,
+            user_wallpapers::user_wallpaper_delete,
+            user_wallpapers::user_wallpapers_save_index,
+            user_wallpapers::user_wallpapers_load_index,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

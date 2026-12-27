@@ -16,7 +16,7 @@ import { sceneEffectKeys } from '../scene/profiles';
 import { SEASON_DEFS, seasonOfWallpaper } from '../scene/seasonExperience';
 import { cleanMixName } from '../data/mixes';
 import { EFFECT_ICON } from './seasonUi';
-import { IconBookmarkPlus, IconInfo, IconPause, IconPlay, IconSnowball } from './Icons';
+import { IconBookmarkPlus, IconHeart, IconHeartFilled, IconInfo, IconPause, IconPlay, IconSnowball } from './Icons';
 import WallpaperImage from './WallpaperImage';
 import LiveEffect from './LiveEffect';
 import Mascot from './Mascot';
@@ -42,6 +42,8 @@ export interface HeroProps {
   onSaveMix: (name: string) => void;
   onDetails: (id: string) => void;
   onApply: (id: string) => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: (id: string) => void;
 }
 
 const typing = (t: EventTarget | null) => {
@@ -114,6 +116,12 @@ export default function Hero(p: HeroProps) {
         <div className="bb-title-row">
           <h1 className="bb-title" id={titleId}>{w.title}</h1>
           <button className="icon-round bb-info" onClick={() => p.onDetails(w.id)} aria-label={`Details of ${w.title}`} title="Details"><IconInfo size={15} /></button>
+          {p.onToggleFavorite && (
+            <button className={`icon-round bb-info bb-fav${p.isFavorite ? ' on' : ''}`} onClick={() => p.onToggleFavorite!(w.id)} aria-pressed={!!p.isFavorite}
+              aria-label={p.isFavorite ? `Remove ${w.title} from favorites` : `Add ${w.title} to favorites`} title={p.isFavorite ? 'Remove from favorites (F)' : 'Add to favorites (F)'}>
+              {p.isFavorite ? <IconHeartFilled size={15} /> : <IconHeart size={15} />}
+            </button>
+          )}
         </div>
         <p className="bb-meta">
           {[season ? SEASON_DEFS[season].name : null, active?.name ?? (amount === 'off' ? null : 'Your own mix'), status].filter(Boolean).join(' · ')}

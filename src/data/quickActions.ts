@@ -34,7 +34,9 @@ export type QuickAction =
   /** RC8: Off · Light · Medium · Heavy for the running look (Quick Controls; the main window starts the look if nothing runs). */
   | { type: 'amount'; amount: Amount }
   /** RC8: the next (1) or previous (-1) look in the current season (Quick Controls ◀ ▶, tray "Next look"). */
-  | { type: 'nextLook'; dir: 1 | -1 };
+  | { type: 'nextLook'; dir: 1 | -1 }
+  /** Favourite (on) or un-favourite the wallpaper on the desktop (Quick Controls ♥). */
+  | { type: 'favorite'; id: string; on: boolean };
 
 // snowCursorPlay: "Play with snow" (Quick Controls and the tray, RC8).
 const PATCHABLE = new Set<keyof EffectConfig>(['intensity', 'mode', 'speed', 'windStrength', 'windDirection', 'pauseOnLargeWindow', 'enabled', 'snowCursorPlay']);
@@ -57,6 +59,7 @@ export function isQuickAction(x: unknown): x is QuickAction {
     case 'season': return isSeasonKey(a.id);
     case 'amount': return isAmount(a.amount);
     case 'nextLook': return a.dir === 1 || a.dir === -1;
+    case 'favorite': return typeof a.id === 'string' && a.id.length > 0 && a.id.length <= 200 && typeof a.on === 'boolean';
     default: return false;
   }
 }

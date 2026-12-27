@@ -30,6 +30,11 @@ export function timeOf(w: Pick<Wallpaper, 'tags' | 'id' | 'title' | 'type'>): Ti
 /** "Winter · Art deco night", "Painterly day" when the wallpaper has no season. */
 export function metaLine(w: Wallpaper): string {
   const s = seasonOfWallpaper(w.id);
+  if (w.user) {
+    // The user's own wallpapers: "Winter · My sky", "My picture" (no guessed art style).
+    const own = w.tags.includes('gradient') ? 'My sky' : 'My picture';
+    return s ? `${SEASON_DEFS[s].name} · ${own}` : own;
+  }
   const look = `${STYLE_SHORT[styleOf(w)]} ${timeOf(w)}`;
   return s ? `${SEASON_DEFS[s].name} · ${look}` : look.charAt(0).toUpperCase() + look.slice(1);
 }

@@ -27,7 +27,9 @@ import { SEASON_DEFS, SEASON_KEYS, LS_SEASON, loadSeasonState, currentSeason } f
 import { lookIdOf } from '../scene/looks';
 import { sceneInProfile } from '../scene/profiles';
 import { SEASON_UI } from '../components/seasonUi';
-import { IconAtmos, IconChevronLeft, IconChevronRight, IconClose, IconOpenWindow, IconPause, IconPlay, IconSnowball } from '../components/Icons';
+import { IconAtmos, IconChevronLeft, IconChevronRight, IconClose, IconHeart, IconHeartFilled, IconOpenWindow, IconPause, IconPlay, IconSnowball } from '../components/Icons';
+import { LS_LIBRARY, loadLibrary } from '../data/libraryState';
+import { useUserLibrary } from '../data/userLibraryStore';
 import WallpaperImage from '../components/WallpaperImage';
 import { wallpapers, type Wallpaper, thumbOf } from '../data/wallpapers';
 import { loadState, EFFECT_KEYS, EFFECT_LABELS, type EffectsState } from '../data/effectsState';
@@ -59,9 +61,12 @@ function useCentralState() {
   const [sceneId, setSceneId] = useState<string | null>(() => { const c = readDesktopConfig(); return c.active ? c.wallpaperId : null; });
   const [sceneSel, setSceneSel] = useState(loadSceneSelection);
   const [seasonState, setSeasonState] = useState(loadSeasonState);
+  const [favorites, setFavorites] = useState<readonly string[]>(() => loadLibrary().favorites);
+  useUserLibrary();   // the user's own wallpapers (their title and thumbnail)
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key === LS_EFFECTS) setEffects(loadState());
+      if (e.key === LS_LIBRARY) setFavorites(loadLibrary().favorites);
+      else if (e.key === LS_EFFECTS) setEffects(loadState());
       else if (e.key === LS_SCENE) setSceneSel(loadSceneSelection());
       else if (e.key === LS_SEASON) setSeasonState(loadSeasonState());
       else if (e.key === DESKTOP_CONFIG_KEY) { const c = readDesktopConfig(); setWallpaperId(c.wallpaperId); setSceneId(c.active ? c.wallpaperId : null); }
@@ -70,7 +75,7 @@ function useCentralState() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
   const scene = sceneProfileFor(sceneId);
-  return { effects, wallpaperId, sceneId, seasonState, scene, activeScene: activeSceneOf(effects, scene, sceneSel.selected) };
+  return { effects, wallpaperId, sceneId, seasonState, scene, favorites, activeScene: activeSceneOf(effects, scene, sceneSel.selected) };
 }
 
 function Thumb({ w, onClick }: { w: Wallpaper; onClick: () => void }) {
@@ -84,7 +89,7 @@ function Thumb({ w, onClick }: { w: Wallpaper; onClick: () => void }) {
 }
 
 export default function QuickControlsView() {
-  const { effects, wallpaperId, sceneId, seasonState, scene, activeScene } = useCentralState();
+  const { effects, wallpaperId, sceneId, seasonState, scene, favorites, activeScene } = useCentralState();
   const [ui, setUi] = useState(loadQuickUi);
   const displays = useDisplayLayout();
   const [globalOn, setGlobalOn] = useState(true);
@@ -208,6 +213,7 @@ export default function QuickControlsView() {
   }
 
   const season = currentSeason(seasonState, sceneId);
+  const isFav = !!current && favorites.includes(current.id);
   const running = EFFECT_KEYS.filter(k => effects[k].enabled);
   const lookName = activeScene.kind === 'scene' ? (sceneInProfile(scene, lookIdOf(activeScene.preset.id)) ?? activeScene.preset).name
     : running.map(k => EFFECT_LABELS[k].label).join(' + ');
@@ -236,7 +242,15 @@ export default function QuickControlsView() {
               <button className="qc2-step right" onClick={() => send({ type: 'nextLook', dir: 1 })} aria-label="Next look" title="Next look"><IconChevronRight size={13} /></button>
             </div>
             <div className="qc3-meta">
-              <span className="qc3-wp" title={current?.title}>{current?.title ?? 'Nothing on the desktop'}</span>
+              <span className="qc3-wp-row">
+                <span className="qc3-wp" title={current?.title}>{current?.title ?? 'Nothing on the desktop'}</span>
+                {current && (
+                  <button className={`qc3-fav${isFav ? ' on' : ''}`} aria-pressed={isFav} onClick={() => send({ type: 'favorite', id: current.id, on: !isFav })}
+                    aria-label={isFav ? `Remove ${current.title} from favorites` : `Add ${current.title} to favorites`} title={isFav ? 'Remove from favorites' : 'Add to favorites'}>
+                    {isFav ? <IconHeartFilled size={14} /> : <IconHeart size={14} />}
+                  </button>
+                )}
+              </span>
               <span className="qc3-hint">{season ? `Arrows: more ${SEASON_DEFS[season].name.toLowerCase()} looks` : 'Arrows: more looks'}</span>
             </div>
           </div>

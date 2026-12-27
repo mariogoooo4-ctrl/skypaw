@@ -20,6 +20,8 @@ export interface WindowSample {
   isMinimized: boolean; isMaximized: boolean;
   occluderOnly: boolean;
   isForeground?: boolean;
+  /** On another virtual desktop / Space: never the active large window. */
+  parked?: boolean;
 }
 
 export const ENTER_COVERAGE = 0.80;
@@ -52,7 +54,7 @@ export function coverage(w: WindowSample, d: DisplayInfo): number {
 
 /** The foreground application window that qualifies for detection (or null). */
 export function foregroundApp(windows: readonly WindowSample[]): WindowSample | null {
-  return windows.find(w => w.isForeground && !w.occluderOnly && !w.isMinimized && w.right > w.left && w.bottom > w.top) ?? null;
+  return windows.find(w => w.isForeground && !w.parked && !w.occluderOnly && !w.isMinimized && w.right > w.left && w.bottom > w.top) ?? null;
 }
 
 interface DisplayState { suspended: boolean; pendingSince: number | null; hwnd: number }

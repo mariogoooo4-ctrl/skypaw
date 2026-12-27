@@ -248,6 +248,9 @@ pub struct TrackedWindow {
     pub z_order: i32,
     pub occluder_only: bool,
     pub is_foreground: bool,
+    /// Off screen but not closed (another Space, minimized into the Dock, or its app hidden):
+    /// sent after the on-screen windows so the overlay keeps the window's snow for its return.
+    pub parked: bool,
 }
 
 /// Whether a window takes part in tracking: Some(false) = surface, Some(true) = Skypaw's own
@@ -272,24 +275,58 @@ pub fn foreground_window(list: &[CgWindow], own_pid: i32, frontmost_pid: Option<
         .map_or(0, |w| w.id)
 }
 
+fn to_tracked(w: &CgWindow, occluder_only: bool, foreground: i64, scale: f64, screens: &[Screen], z_order: i32, parked: bool) -> TrackedWindow {
+    let [left, top, right, bottom] = to_phys(&w.bounds, scale);
+    let is_maximized = screens.iter().any(|s| w.bounds.approx(&s.visible, 2.0) || w.bounds.approx(&s.frame, 2.0));
+    TrackedWindow {
+        hwnd: w.id,
+        title: String::new(),
+        class_name: if occluder_only { "Skypaw".into() } else { w.owner.clone() },
+        left, top, right, bottom,
+        is_minimized: false,
+        is_maximized,
+        z_order,
+        occluder_only,
+        is_foreground: !parked && !occluder_only && foreground != 0 && w.id == foreground,
+        parked,
+    }
+}
+
 /// The tracked list, front to back (CGWindowList order), in physical px.
 pub fn tracked_windows(list: &[CgWindow], own_pid: i32, foreground: i64, scale: f64, screens: &[Screen]) -> Vec<TrackedWindow> {
     let mut out = Vec::new();
     for w in list {
         let Some(occluder_only) = classify(w, own_pid, scale) else { continue };
-        let [left, top, right, bottom] = to_phys(&w.bounds, scale);
-        let is_maximized = screens.iter().any(|s| w.bounds.approx(&s.visible, 2.0) || w.bounds.approx(&s.frame, 2.0));
-        out.push(TrackedWindow {
-            hwnd: w.id,
-            title: String::new(),
-            class_name: if occluder_only { "Skypaw".into() } else { w.owner.clone() },
-            left, top, right, bottom,
-            is_minimized: false,
-            is_maximized,
-            z_order: out.len() as i32,
-            occluder_only,
-            is_foreground: !occluder_only && foreground != 0 && w.id == foreground,
-        });
+        let z = out.len() as i32;
+        out.push(to_tracked(w, occluder_only, foreground, scale, screens, z, false));
+    }
+    out
+}
+
+/// Should a window that was tracked (or parked) before and is not on screen now be parked?
+/// `all` is the full window list (kCGWindowListOptionAll: every Space, minimized windows,
+/// hidden apps), `on_screen` the on-screen list of the same poll. A window still in the full
+/// list but off screen has not closed: it is on another Space, minimized into the Dock, or
+/// its app was hidden. Telling a minimized window from one on another Space needs
+/// Accessibility, so all of them are parked (their snow comes back with them). A window that
+/// is gone from the full list closed (or its app quit): not parked, its snow is released.
+/// Skypaw's own windows and windows that no longer qualify as surfaces are never parked.
+pub fn is_parked(id: i64, all: &[CgWindow], on_screen: &[CgWindow], own_pid: i32, scale: f64) -> bool {
+    if on_screen.iter().any(|w| w.id == id) { return false; }
+    all.iter().any(|w| w.id == id && classify(w, own_pid, scale) == Some(false))
+}
+
+/// The parked windows among `candidates` (ids tracked or parked in the previous poll that are
+/// not on screen now), in full-list order, numbered after `z_base` on-screen windows.
+pub fn parked_windows(
+    all: &[CgWindow], on_screen: &[CgWindow], candidates: &[i64], own_pid: i32, scale: f64, screens: &[Screen], z_base: i32,
+) -> Vec<TrackedWindow> {
+    let mut out = Vec::new();
+    for w in all {
+        if !candidates.contains(&w.id) || out.iter().any(|t: &TrackedWindow| t.hwnd == w.id) { continue; }
+        if !is_parked(w.id, all, on_screen, own_pid, scale) { continue; }
+        let z = z_base + out.len() as i32;
+        out.push(to_tracked(w, false, 0, scale, screens, z, true));
     }
     out
 }
@@ -487,9 +524,35 @@ mod tests {
         assert_eq!((t[2].left, t[2].top, t[2].right, t[2].bottom), (400, 600, 1200, 1200));
         assert!(t.iter().all(|w| w.title.is_empty()), "window titles are never read");
         let j = serde_json::to_value(&t[0]).unwrap();
-        for k in ["hwnd", "title", "className", "left", "top", "right", "bottom", "isMinimized", "isMaximized", "zOrder", "occluderOnly", "isForeground"] {
+        assert!(t.iter().all(|w| !w.parked));
+        for k in ["hwnd", "title", "className", "left", "top", "right", "bottom", "isMinimized", "isMaximized", "zOrder", "occluderOnly", "isForeground", "parked"] {
             assert!(j.get(k).is_some(), "{k}");
         }
+    }
+
+    #[test]
+    fn off_screen_windows_that_still_exist_are_parked() {
+        let s = 2.0;
+        let safari = win(50, 900, 0, "Safari", 0.0, 33.0, 800.0, 600.0);   // on another Space now
+        let notes = win(51, 901, 0, "Notes", 100.0, 100.0, 400.0, 300.0);  // still on screen
+        let ours = win(52, OWN, 0, "Skypaw", 100.0, 100.0, 800.0, 500.0);  // our main window, other Space
+        let menu = win(53, 900, 101, "Safari", 10.0, 10.0, 200.0, 200.0);  // a menu, never a surface
+        let all = vec![safari.clone(), notes.clone(), ours.clone(), menu.clone()];
+        let on_screen = vec![notes.clone()];
+        assert!(is_parked(50, &all, &on_screen, OWN, s), "off screen, still listed: another Space or minimized");
+        assert!(!is_parked(51, &all, &on_screen, OWN, s), "on screen: tracked, not parked");
+        assert!(!is_parked(52, &all, &on_screen, OWN, s), "Skypaw's own windows are never parked");
+        assert!(!is_parked(53, &all, &on_screen, OWN, s), "not a surface");
+        assert!(!is_parked(54, &all, &on_screen, OWN, s), "gone from the full list: closed, its snow falls");
+
+        let p = parked_windows(&all, &on_screen, &[50, 52, 54], OWN, s, &[laptop()], 1);
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].hwnd, p[0].z_order, p[0].parked), (50, 1, true));
+        assert!(!p[0].is_foreground && !p[0].occluder_only);
+        assert_eq!((p[0].left, p[0].top, p[0].right, p[0].bottom), (0, 66, 1600, 1266));
+        // Only candidates (windows that had a surface) are reported: other Spaces' windows
+        // that were never on screen are not.
+        assert!(parked_windows(&all, &on_screen, &[], OWN, s, &[laptop()], 0).is_empty());
     }
 
     #[test]
