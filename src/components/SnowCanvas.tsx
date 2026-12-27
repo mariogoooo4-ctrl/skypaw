@@ -25,6 +25,7 @@ import { drawSurface, drawFlakes, drawLoose, drawBalls, drawCarry, drawExposure,
 import { brushRadius } from '../snow/simulation';
 import { windowOrigin } from '../data/screenOrigin';
 import { IS_MAC } from '../data/platform';
+import { dockCornerRadius } from '../snow/constants';
 
 export interface SnowParams {
   enabled: boolean;
@@ -135,7 +136,7 @@ export default function SnowCanvas({
     const rect = { left: taskbarRect[0] / dpr, top: taskbarRect[1] / dpr, right: taskbarRect[2] / dpr, bottom: taskbarRect[3] / dpr };
     // The Mac Dock has rounded ends (about a fifth of its height): the snow follows them down
     // instead of overhanging the corners. A Windows taskbar is square.
-    sim.setTaskbar(rect, IS_MAC ? Math.min(20, (rect.bottom - rect.top) * 0.2) : 0);
+    sim.setTaskbar(rect, IS_MAC ? dockCornerRadius(rect.bottom - rect.top) : 0);
   }, [sim, taskbarRect]);
 
   // Cursor, local events (the app preview; the click-through overlay gets none).

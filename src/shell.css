@@ -1,0 +1,222 @@
+/* ══════════════════════════════════════════════════════════════════════════════
+   Direction 2 · season rail + player bar (the owner's choice, 2026-12). The main window's shell:
+   a fixed left rail (232 px; a 76 px icon rail at 1100 px and less), the content (the open view),
+   and the player bar fixed at the bottom (84 px). No top bar.
+   Same rules as hub.css and library.css: solid tones (no frosted glass), no looping animation,
+   transitions ≤ 180 ms, text ≥ 11 px, tokens on .app (never the document root: the overlay windows
+   must stay transparent).
+   ══════════════════════════════════════════════════════════════════════════════ */
+.app.app-shell {
+  --rail-w: 232px; --nowbar-h: 84px; --pad-x: 32px;
+  display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) var(--nowbar-h);
+}
+.app.app-shell > .app-main {
+  grid-column: 2; grid-row: 1; min-height: 0; outline: none;
+  /* The content ends above the player bar; a focused card is also kept clear of the edges (WCAG 2.2, 2.4.11). */
+  scroll-padding: 16px 0 16px;
+}
+.app-shell .hub-page.browse { padding: 24px 0 40px; }
+.hub-page.browse > .player-bar { margin: 0; }
+/* Sheets end above the player bar; toasts and the bottom cards centre on the content, above the bar. */
+.app-shell .toast-region { left: calc(var(--rail-w) + (100% - var(--rail-w)) / 2); bottom: calc(var(--nowbar-h) + 14px); }
+.app-shell .import-note { left: calc(var(--rail-w) + (100% - var(--rail-w)) / 2); bottom: calc(var(--nowbar-h) + 74px); }
+.app-shell .lock-offer-region { left: calc(var(--rail-w) + 24px); }
+
+/* ── The rail ── */
+.srail {
+  --accent: var(--hb-accf); --accent-hover: var(--hb-accf-hover); --accent-dim: var(--hb-acc-dim); --accent-border: var(--hb-acc-border);
+  --text: var(--hb-t1); --text-secondary: var(--hb-t2); --text-muted: var(--hb-t3);
+  --bg-card: var(--hb-card); --bg-card-hover: var(--hb-card2); --border: var(--hb-line); --border-hover: var(--hb-line2);
+  grid-column: 1; grid-row: 1; position: relative; z-index: 40; display: flex; flex-direction: column; min-height: 0;
+  padding: 16px 12px 14px; background: var(--hb-pane); border-right: 1px solid var(--hb-line);
+}
+.srail :focus-visible { outline: none !important; box-shadow: 0 0 0 2px var(--hb-pane), 0 0 0 4px var(--hb-acc) !important; }
+.srail-brand { display: flex; align-items: center; gap: 10px; flex: none; padding: 2px 8px 14px; }
+.srail-brand .atmos-logo { width: 30px; height: 30px; }
+.srail-name { font: 650 17px/22px var(--font-display); color: var(--hb-t1); letter-spacing: 0.01em; }
+
+.srail-search.field-search {
+  flex: none; width: 100%; max-width: none; height: 36px; margin: 0 0 12px; padding: 0 8px 0 12px; border-radius: var(--hb-r-btn);
+  background: var(--hb-card); border: 1px solid var(--hb-line2);
+}
+.srail-search:focus-within { border-color: var(--hb-acc); box-shadow: 0 0 0 1px var(--hb-acc); }
+.srail .srail-search input:focus-visible { box-shadow: none !important; }
+.srail-search input { font: 13.5px var(--font); color: var(--hb-t1); }
+.srail-search input::placeholder { color: var(--hb-t3); }
+.srail-search input::-webkit-search-cancel-button { display: none; }
+.srail-search-btn { display: none !important; }
+
+.srail-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -12px; padding: 0 12px 8px; scrollbar-width: thin; }
+.srail-group { display: flex; flex-direction: column; gap: 2px; }
+.srail-heading { padding: 12px 10px 6px; font: 600 11.5px/14px var(--font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--hb-t3); }
+.srail-sep { display: none; }
+.srail-item {
+  position: relative; display: flex; align-items: center; gap: 11px; width: 100%; height: 38px; padding: 0 10px; flex: none;
+  border: 0; border-radius: var(--hb-r-set); background: none; color: var(--hb-t2); font: 600 13.5px var(--font); text-align: left; cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.srail-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--hb-t1); }
+.srail-ic { display: inline-flex; flex: none; color: var(--c, var(--hb-t2)); }
+.srail-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srail-short { display: none; }
+.srail-n { margin-left: auto; color: var(--hb-t3); font: 600 12px var(--font); }
+.srail-now { padding: 1px 7px; border-radius: 999px; background: var(--hb-acc-dim); color: var(--hb-acc); font: 600 11px/16px var(--font); }
+.srail-item.on { background: color-mix(in srgb, var(--c, #7da0ff) 18%, var(--hb-card)); color: var(--hb-t1); }
+.srail-item.on::before { content: ""; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c, var(--hb-acc)); }
+.srail-item.on .srail-n { color: var(--hb-t2); }
+
+.srail-foot { flex: none; display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+.srail .srail-add {
+  justify-content: center; height: 38px; padding: 0 14px; border-radius: var(--hb-r-btn); background: var(--hb-accf); color: #fff;
+  font: 600 13.5px var(--font); gap: 8px;
+}
+.srail .srail-add:hover { background: var(--hb-accf-hover); box-shadow: none; }
+.srail-foot-row { display: flex; align-items: center; gap: 8px; }
+.srail-gear { width: 36px; height: 34px; border-radius: var(--hb-r-btn); background: var(--hb-card); }
+
+/* Weather and clock in the foot: one pill, then the one-tap Matching weather chip. */
+.srail .wtw-container { position: relative; display: flex; flex: 1; min-width: 0; padding: 0; background: none; border: 0; }
+.srail .wtw-weather-block { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; margin: 0; }
+.srail .wx-pill { flex: 1; min-width: 0; height: 34px; padding: 0 10px; gap: 7px; font-size: 13px; }
+.srail .wx-pill .wx-word { overflow: hidden; text-overflow: ellipsis; }
+.srail .wx-temp { font: 650 13.5px var(--font); }
+.srail .wx-time { color: var(--hb-t2); font: 500 13px var(--font); }
+.srail .wxm-chip { flex: none; height: 34px; padding: 0 9px; border-radius: var(--hb-r-btn); }
+.srail .wx-panel { top: auto; bottom: calc(100% + 8px); left: 0; right: auto; width: 360px; z-index: 45; }
+.wx-match-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; font: 13px/18px var(--font); color: var(--hb-t2); }
+.wx-match-text { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ── The content: a header per view ── */
+.view-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 40px; margin-bottom: 18px; }
+.view-title { display: inline-flex; align-items: center; gap: 10px; margin: 0; font: 650 24px/30px var(--font-display); color: var(--hb-t1); letter-spacing: -0.01em; outline: none; }
+.view-title svg { color: var(--row-accent, var(--hb-acc)); flex: none; }
+.view-title .row-heart { color: var(--heart) !important; }
+.view-sub { color: var(--hb-t2); font: 14px/20px var(--font); }
+.view-gap { flex: 1 1 0; min-width: 0; }
+.view-clear { display: inline-flex; align-items: center; gap: 6px; }
+.app-shell .look-row-head .look-row-title { font-size: 19px; }
+/* Grids line up with the rows: as many cards across as a row shows. */
+.app-shell .look-grid { grid-template-columns: repeat(var(--per-view), minmax(0, 1fr)); }
+.mine-results .look-grid .add-card { align-self: stretch; }
+
+/* The hero is a short banner on All looks only; the effects are in the player bar. */
+.app-shell .bb { height: 330px; min-height: 0; margin-bottom: 26px; }
+.app-shell .bb-body { padding: 26px 36px 28px; }
+.app-shell .bb-meta { margin-bottom: 16px; }
+
+/* ── The player bar ── */
+.player-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 64; height: var(--nowbar-h);
+  display: flex; align-items: center; gap: 18px; padding: 0 24px;
+  background: var(--hb-pane); border-top: 1px solid var(--hb-line2); box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.35);
+  --accent: var(--hb-accf); --text: var(--hb-t1);
+}
+.player-bar :focus-visible { outline: none; box-shadow: 0 0 0 2px var(--hb-pane), 0 0 0 4px var(--hb-acc) !important; }
+.player-bar > * { flex: none; }
+.player-pic.nowbar-pic { width: 100px; height: 56px; }
+.player-text { display: grid; flex: 1 1 210px; min-width: 0; max-width: 260px; }
+.player-fx {
+  display: flex; align-items: center; gap: 10px; height: 52px; margin: 0 auto; padding: 0 16px;
+  border-left: 1px solid var(--hb-line); border-right: 1px solid var(--hb-line);
+}
+.player-look { display: flex; }
+.player-chips { display: flex; flex-wrap: nowrap; gap: 8px; }
+.player-bar .look-chip { height: 34px; padding: 0 12px; gap: 7px; font-size: 13px; white-space: nowrap; background: var(--hb-card); }
+.player-bar .look-chip:hover { background: var(--hb-card2); }
+.player-bar .look-chip.on { background: var(--hb-accf); border-color: var(--hb-accf); }
+.player-look-menu .pop-trigger {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; max-width: 220px; padding: 0 10px 0 12px; border-radius: 999px;
+  border: 1px solid var(--hb-accf); background: var(--hb-accf); color: #fff; font: 600 13px var(--font); white-space: nowrap; cursor: pointer;
+}
+.player-look-menu .pop-trigger .look-chip-icons { color: #fff; }
+.player-look-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.player-menu-blank { display: inline-block; width: 14px; }
+.player-amount.seg { background: var(--hb-bg); }
+.player-amount .seg-btn { min-width: 62px; min-height: 30px; padding: 0 9px; font-size: 12.5px; }
+.player-amount .seg-btn:disabled { opacity: 0.5; cursor: default; }
+.amt-short { display: none; }
+.hub-page .player-pause { height: 36px; padding: 0 14px; gap: 7px; border-radius: var(--hb-r-btn); font: 600 13.5px var(--font); }
+.hub-page .player-pause:disabled { opacity: 0.5; cursor: default; }
+.player-more .pop-trigger {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: var(--hb-r-btn);
+  border: 1px solid var(--hb-line2); background: var(--hb-card); color: var(--hb-t1); cursor: pointer; transition: background 120ms ease;
+}
+.player-more .pop-trigger:hover, .player-more .pop-trigger[aria-expanded="true"] { background: var(--hb-card2); }
+.player-bar .nowbar-btn, .player-bar .nowbar-fav { height: 40px; min-width: 40px; }
+.player-bar .nowbar-btn { padding: 0 10px; }
+.player-bar .nowbar-fav { width: 40px; }
+/* The chips at their natural width, measured, never seen. */
+.player-measure { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; white-space: nowrap; }
+.player-measure .player-chips { display: inline-flex; }
+
+/* Save this mix, and the Play with snow hint: small cards above the bar. */
+.player-pop {
+  position: absolute; right: 24px; bottom: calc(100% + 10px); z-index: 2; display: grid; gap: 8px; width: min(440px, 100vw - 48px); margin: 0;
+  padding: 12px 14px; border-radius: var(--hb-r-card); background: var(--hb-card2); border: 1px solid var(--hb-line2);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); animation: hb-pop 140ms cubic-bezier(.2, .8, .2, 1);
+}
+.player-pop-label { font: 600 13px var(--font); color: var(--hb-t1); }
+.player-pop-row { display: flex; align-items: center; gap: 8px; }
+.player-pop-row .mix-input { flex: 1; height: 34px; width: auto; }
+.player-coach { width: auto; max-width: min(520px, 100vw - 48px); font: 13px/18px var(--font); color: var(--hb-t1); }
+
+/* ── Narrow windows (the minimum is 960 px): the icon rail, short labels in the bar ── */
+@media (max-width: 1100px) {
+  .app.app-shell { --rail-w: 76px; --pad-x: 28px; }
+  .srail { padding: 14px 8px; }
+  .srail-brand { justify-content: center; padding: 2px 0 12px; }
+  .srail-name, .srail-heading, .srail-n, .srail-now, .srail-long, .srail-add-label { display: none; }
+  .srail-short { display: inline; }
+  .srail-search-btn { display: flex !important; }
+  .srail-search.field-search { display: none; }
+  .srail.search-open .srail-search.field-search {
+    display: flex; position: absolute; left: calc(100% + 8px); top: 66px; z-index: 46; width: 320px; height: 40px; margin: 0;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  }
+  .srail-search-btn.has-query .srail-ic { color: var(--hb-acc); }
+  .srail-scroll { margin: 0 -8px; padding: 0 8px 6px; }
+  .srail-sep { display: block; height: 1px; margin: 6px; background: var(--hb-line); }
+  .srail-item { flex-direction: column; justify-content: center; gap: 3px; height: 52px; padding: 0; font-size: 11px; text-align: center; }
+  .srail-label { max-width: 100%; }
+  .srail-item.on::before { left: -8px; }
+  .srail-foot { align-items: center; gap: 8px; }
+  .srail .srail-add { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+  .srail-foot-row { flex-direction: column; gap: 8px; }
+  .srail .wtw-container, .srail .wtw-weather-block { flex: none; }
+  .srail .wx-pill { flex: none; width: 36px; height: 34px; padding: 0; justify-content: center; }
+  .srail .wx-pill .wx-word, .srail .wx-temp, .srail .wx-time, .srail .wxm-chip { display: none; }
+  .srail-gear { width: 36px; }
+
+  .player-bar { gap: 12px; padding: 0 16px; }
+  .player-pic.nowbar-pic { width: 96px; height: 54px; }
+  .player-text { flex-basis: 150px; }
+  .player-fx { gap: 8px; padding: 0 12px; }
+  .player-amount .seg-btn { min-width: 44px; padding: 0 7px; }
+  .amt-long, .player-pause-label { display: none; }
+  .amt-short { display: inline; }
+  .hub-page .player-pause { width: 40px; padding: 0; justify-content: center; }
+}
+@media (max-height: 760px) {
+  .srail-item { height: 34px; }
+  .srail-heading { padding-top: 8px; }
+  .app-shell .bb { height: 300px; }
+}
+@media (max-height: 760px) and (max-width: 1100px) {
+  .srail-item { height: 44px; }
+  .srail-brand { padding-bottom: 8px; }
+  .srail-sep { margin: 4px 6px; }
+  .srail-foot, .srail-foot-row { gap: 6px; }
+  .srail { padding-top: 10px; padding-bottom: 10px; }
+  .srail-scroll { padding-bottom: 0; }
+}
+@media (max-height: 700px) { .app.app-shell { --nowbar-h: 72px; } .player-pic.nowbar-pic { width: 80px; height: 45px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .srail-item, .player-more .pop-trigger { transition: none; }
+  .player-pop { animation: none; }
+}
+@media (forced-colors: active) {
+  .srail-item.on, .player-bar .look-chip.on, .player-amount .seg-btn.on { outline: 2px solid Highlight; }
+  .srail { border-right: 1px solid CanvasText; }
+  .player-bar, .player-pop { border: 1px solid CanvasText; }
+}

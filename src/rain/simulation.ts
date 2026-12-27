@@ -27,6 +27,8 @@ import {
 import { rainFlux, windAt, type Region } from './atmosphere.ts';
 import type { VisibleRect } from '../data/occlusion.ts';
 import type { Rng } from '../snow/timestep.ts';
+import { PARK_TTL_S, MAX_PARKED } from '../snow/simulation.ts';
+import { dropAt, effectiveRadius, type Blocker } from './edges.ts';
 
 export interface RainParams {
   intensity: number; speed: number; windStrength: number; windDirection: number;
@@ -48,6 +50,8 @@ export interface RainWindowInput {
   /** Visible parts of the top-edge band (occlusion engine edgeRects), screen CSS px. */
   edge: VisibleRect[];
   fullyOccluded: boolean;
+  /** Radius of the rounded corners (SnowSim.cornerRadiusFor; 0 = square). */
+  cornerR?: number;
 }
 
 export interface RainStats { added: number; evaporated: number; lost: number; removed: number; steps: number }
@@ -84,27 +88,44 @@ export class DripPool {
   total(): number { let v = 0; for (let i = 0; i < this.n; i++) v += this.vol[i]; return v; }
 }
 
-/** Visual-only splashes and ripples (no volume). kind 0 = ripple ring, 1 = splash droplet. */
+/**
+ * Visual-only splashes and ripples (no volume). kind 0 = ripple ring, 1 = splash droplet.
+ * A splash droplet that falls back onto the surface it rose from (its `floor`) is gone:
+ * it never drops through a window's top into the client area. `z` is the depth of that
+ * surface (windows in front hide it; -1 = the taskbar / Dock, in front of everything).
+ */
 export class FxPool {
   n = 0;
   readonly x = new Float32Array(MAX_FX); readonly y = new Float32Array(MAX_FX);
   readonly vx = new Float32Array(MAX_FX); readonly vy = new Float32Array(MAX_FX);
   readonly r = new Float32Array(MAX_FX); readonly a = new Float32Array(MAX_FX);
   readonly kind = new Uint8Array(MAX_FX);
-  add(kind: number, x: number, y: number, vx: number, vy: number, r: number, a: number): void {
+  readonly floor = new Float32Array(MAX_FX); readonly z = new Float32Array(MAX_FX);
+  add(kind: number, x: number, y: number, vx: number, vy: number, r: number, a: number, floor = Infinity, z = -1): void {
     if (this.n >= MAX_FX) return;
     const i = this.n++;
     this.kind[i] = kind; this.x[i] = x; this.y[i] = y; this.vx[i] = vx; this.vy[i] = vy; this.r[i] = r; this.a[i] = a;
+    this.floor[i] = floor; this.z[i] = z;
   }
   remove(i: number): void {
     const j = --this.n;
     if (i === j) return;
     this.kind[i] = this.kind[j]; this.x[i] = this.x[j]; this.y[i] = this.y[j]; this.vx[i] = this.vx[j];
     this.vy[i] = this.vy[j]; this.r[i] = this.r[j]; this.a[i] = this.a[j];
+    this.floor[i] = this.floor[j]; this.z[i] = this.z[j];
   }
 }
 
-export interface TaskbarWater { left: number; top: number; width: number; cols: number; level: Float32Array }
+export interface TaskbarWater {
+  left: number; top: number; width: number; cols: number; level: Float32Array;
+  /** Rounded ends (the Mac Dock; 0 = the Windows taskbar, which runs edge to edge). */
+  cornerR: number;
+  /** Water run off the rounded ends, waiting to drip (and the next drip's size). */
+  endL: number; endR: number; nextL: number; nextR: number;
+}
+
+/** Share of a rounded end (from the tip) where water cannot stay on the Dock and runs off. */
+const END_RUNOFF = 0.6;
 
 export class RainSim {
   readonly rng: Rng;
@@ -117,8 +138,10 @@ export class RainSim {
   readonly drips = new DripPool();
   readonly fx = new FxPool();
   taskbar: TaskbarWater | null = null;
-  /** Screen rects of all tracked windows with z (front windows hide drips). */
-  blockers: Array<{ x: number; y: number; w: number; h: number; z: number }> = [];
+  /** Screen rects of all tracked windows with z and corner radius (front windows hide drips and splashes). */
+  blockers: Blocker[] = [];
+  /** Windows on another virtual desktop / Space: their frame water waits for them (id → ledge, time parked). */
+  readonly parked = new Map<number, { s: LedgeSurface; since: number }>();
   readonly stats: RainStats = { added: 0, evaporated: 0, lost: 0, removed: 0, steps: 0 };
   /** Instrumentation hook for tests. */
   onDeposit: ((target: 'ledge' | 'taskbar', id: number, vol: number) => void) | null = null;
@@ -150,53 +173,104 @@ export class RainSim {
   }
   isSuspended(s: LedgeSurface): boolean { return this.regions.length > 0 && this.suspendedAt(s.left + s.width / 2, Math.max(0, s.top + 1)); }
 
-  /** Taskbar rect in CSS px (null: none). Water is kept when the bar moves. */
-  setTaskbar(r: { left: number; top: number; right: number; bottom: number } | null): void {
+  /**
+   * Taskbar rect in CSS px (null: none). Water is kept when the bar moves. `cornerR`: the
+   * bar's rounded ends (the Mac Dock, dockCornerRadius; 0 for the Windows taskbar).
+   */
+  setTaskbar(r: { left: number; top: number; right: number; bottom: number } | null, cornerR = 0): void {
     if (!r) {
-      if (this.taskbar) { let v = 0; for (const x of this.taskbar.level) v += x; this.stats.removed += v; }
+      if (this.taskbar) { const t = this.taskbar; let v = t.endL + t.endR; for (const x of t.level) v += x; this.stats.removed += v; }
       this.taskbar = null; return;
     }
     const width = r.right - r.left, cols = Math.max(1, Math.ceil(width / CELL));
     const t = this.taskbar;
-    if (t && t.cols === cols) { t.left = r.left; t.top = r.top; t.width = width; return; }
+    if (t && t.cols === cols) {
+      if (t.left !== r.left || t.top !== r.top || t.cornerR !== cornerR) this.dirty = true;
+      t.left = r.left; t.top = r.top; t.width = width; t.cornerR = cornerR; return;
+    }
     const level = new Float32Array(cols);
     if (t) for (let c = 0; c < t.cols; c++) level[Math.min(c, cols - 1)] += t.level[c];
-    this.taskbar = { left: r.left, top: r.top, width, cols, level };
+    this.taskbar = {
+      left: r.left, top: r.top, width, cols, level, cornerR,
+      endL: t?.endL ?? 0, endR: t?.endR ?? 0, nextL: t?.nextL ?? DRIP_VOLUME, nextR: t?.nextR ?? DRIP_VOLUME,
+    };
     this.dirty = true;
   }
 
-  syncWindows(wins: readonly RainWindowInput[]): void {
+  /**
+   * `parkedIds`: windows hidden by a virtual-desktop / Space switch (not closed). Their
+   * frame water is kept out of sight and comes back with them, instead of falling off as
+   * drips onto a desktop where the window is not; they neither catch nor block rain.
+   */
+  syncWindows(wins: readonly RainWindowInput[], parkedIds: readonly number[] = []): void {
     const seen = new Set<number>();
-    this.blockers = wins.map(w => ({ x: w.left, y: w.top, w: w.right - w.left, h: w.bottom - w.top, z: w.z }));
+    this.blockers = wins.map(w => ({ x: w.left, y: w.top, w: w.right - w.left, h: w.bottom - w.top, z: w.z, r: w.cornerR ?? 0 }));
     for (const w of wins) {
       const width = w.right - w.left, height = w.bottom - w.top;
       if (width < 40 || height < 40) continue;
       seen.add(w.id);
       let s = this.ledges.get(w.id);
+      const back = this.parked.get(w.id);
+      if (back) { s = back.s; this.parked.delete(w.id); this.ledges.set(w.id, s); this.ledgeList.push(s); }
       if (!s) {
-        s = createLedge(w.id, w.left, w.top, width, w.z);
+        s = createLedge(w.id, w.left, w.top, width, w.z, w.cornerR ?? 0);
         s.nextL = this.nextDrip(); s.nextR = this.nextDrip();
         this.ledges.set(w.id, s);
         this.ledgeList.push(s);
       } else {
-        s.left = w.left; s.top = w.top; s.z = w.z;
+        s.left = w.left; s.top = w.top; s.z = w.z; s.radius = w.cornerR ?? 0;
         if (Math.abs(width - s.width) > 0.5) resizeLedge(s, width);
       }
       updateLedgeVisibility(s, w.edge);
       if (w.fullyOccluded || !s.anyVisible) this.frozen.add(s); else this.frozen.delete(s);
     }
-    for (const s of [...this.ledgeList]) if (!seen.has(s.id)) this.removeLedge(s);
+    const parkSet = parkedIds.length ? new Set(parkedIds) : null;
+    for (const s of [...this.ledgeList]) {
+      if (seen.has(s.id)) continue;
+      if (parkSet?.has(s.id)) this.parkLedge(s); else this.removeLedge(s);
+    }
+    // Parked water whose window closed meanwhile, or that waited too long, is gone (not dripped:
+    // the window is not on this desktop).
+    for (const [id, p] of this.parked) {
+      if (!parkSet?.has(id) || this.time - p.since > PARK_TTL_S) this.dropParked(id);
+    }
+    while (this.parked.size > MAX_PARKED) {
+      let oldest = -1, t = Infinity;
+      for (const [id, p] of this.parked) if (p.since < t) { t = p.since; oldest = id; }
+      this.dropParked(oldest);
+    }
     this.dirty = true;
+  }
+
+  private parkLedge(s: LedgeSurface): void {
+    this.ledges.delete(s.id);
+    this.ledgeList.splice(this.ledgeList.indexOf(s), 1);
+    this.frozen.delete(s);
+    for (let i = 0; i < s.beads.n; i++) { s.beads.vx[i] = 0; s.beads.moving[i] = 0; }
+    this.parked.set(s.id, { s, since: this.time });
+  }
+
+  private dropParked(id: number): void {
+    const p = this.parked.get(id);
+    if (!p) return;
+    this.stats.removed += ledgeVolume(p.s);
+    this.parked.delete(id);
   }
 
   private nextDrip(): number { return DRIP_VOLUME * (0.8 + this.rng() * 0.6); }
 
+  /**
+   * Where water gathered at a corner leaves the frame: beside the window, at the bottom of
+   * its rounded corner (the corner point itself for square corners).
+   */
+  cornerReleaseY(s: LedgeSurface): number { return s.top + effectiveRadius(s.width, s.radius) + 2; }
+
   /** Window closed / minimized: the water on its frame falls off. */
   private removeLedge(s: LedgeSurface): void {
     const b = s.beads;
-    for (let i = 0; i < b.n; i++) this.release(s.left + b.x[i], s.top + 1, b.vol[i], s.z, s.id, 0);
-    if (s.cornerL > 0) this.release(s.left - 1.5, s.top + 2, s.cornerL, s.z, s.id, -1);
-    if (s.cornerR > 0) this.release(s.left + s.width + 1.5, s.top + 2, s.cornerR, s.z, s.id, 1);
+    for (let i = 0; i < b.n; i++) this.release(s.left + b.x[i], s.top + 1 + dropAt(s.width, s.radius, b.x[i]), b.vol[i], s.z, s.id, 0);
+    if (s.cornerL > 0) this.release(s.left - 1.5, this.cornerReleaseY(s), s.cornerL, s.z, s.id, -1);
+    if (s.cornerR > 0) this.release(s.left + s.width + 1.5, this.cornerReleaseY(s), s.cornerR, s.z, s.id, 1);
     this.ledges.delete(s.id);
     this.ledgeList.splice(this.ledgeList.indexOf(s), 1);
     this.frozen.delete(s);
@@ -217,7 +291,8 @@ export class RainSim {
   clear(): void {
     this.stats.removed += this.totalVolume();
     for (const s of this.ledgeList) { s.beads.n = 0; s.cornerL = s.cornerR = 0; s.wet.fill(0); s.acc = 0; }
-    if (this.taskbar) this.taskbar.level.fill(0);
+    this.parked.clear();
+    if (this.taskbar) { this.taskbar.level.fill(0); this.taskbar.endL = this.taskbar.endR = 0; }
     this.drips.n = 0; this.fx.n = 0;
     this.dirty = true;
   }
@@ -225,7 +300,8 @@ export class RainSim {
   totalVolume(): number {
     let v = this.drips.total();
     for (const s of this.ledgeList) v += ledgeVolume(s);
-    if (this.taskbar) for (const x of this.taskbar.level) v += x;
+    for (const p of this.parked.values()) v += ledgeVolume(p.s);
+    if (this.taskbar) { v += this.taskbar.endL + this.taskbar.endR; for (const x of this.taskbar.level) v += x; }
     return v;
   }
 
@@ -325,9 +401,7 @@ export class RainSim {
         for (let k = 0; k < 6 && c < 0; k++) { const t = Math.floor(r() * s.cols); if (s.vis[t]) c = t; }
         if (c < 0) continue;
         const x = s.left + c * CELL + r() * CELL;
-        if (this.depositLedge(s, x, dropVol) && r() < 0.5 * sp) {
-          this.fx.add(1, x, s.top - 1, (r() - 0.5) * 50, -30 - r() * 40, 0.9, 0.35 * sp + 0.1);
-        }
+        if (this.depositLedge(s, x, dropVol) && r() < 0.5 * sp) this.ledgeSplash(s, x, sp);
       }
       if (s.acc > 4) s.acc = 4;
     }
@@ -342,11 +416,46 @@ export class RainSim {
       if (this.regions.length && this.suspendedAt(x, t.top)) continue;
       if (this.depositTaskbar(x, dropVol)) {
         this.stats.added += dropVol; this.onDeposit?.('taskbar', -1, dropVol);
-        if (r() < 0.6 * sp) this.fx.add(1, x, t.top - 1, (r() - 0.5) * 60, -40 - r() * 50, 0.9, 0.4 * sp + 0.1);
+        // The approved taskbar splash; on the Dock's rounded ends it starts on the curve.
+        const y = t.top + dropAt(t.width, t.cornerR, x - t.left);
+        if (r() < 0.6 * sp) this.fx.add(1, x, y - 1, (r() - 0.5) * 60, -40 - r() * 50, 0.9, 0.4 * sp + 0.1, t.top + 0.5, -1);
       }
     }
     if (this.taskAcc > 8) this.taskAcc = 8;
   }
+
+  /**
+   * A raindrop striking a top frame: a small crown of one to three droplets of varied size,
+   * speed and direction (drifting with the wind), from the frame's actual top (on the curve
+   * near a rounded corner). The droplets fall back onto the frame and are gone there, so
+   * nothing is drawn over the window below its top edge; windows in front hide them.
+   */
+  private ledgeSplash(s: LedgeSurface, x: number, sp: number): void {
+    // Two draws from the simulation's RNG (as the single splash droplet always took), the
+    // rest of the crown's variety from a small stream seeded by them: the water physics
+    // stays on exactly the same random sequence.
+    this.fxState = (Math.floor(this.rng() * 4294967296) ^ Math.imul(Math.floor(this.rng() * 65536) + 1, 0x9e3779b1)) >>> 0;
+    const r = this.fxRand;
+    const y = s.top + dropAt(s.width, s.radius, x - s.left);
+    const big = r() < 0.22;
+    const n = 1 + (r() < 0.45 ? 1 : 0) + (big && r() < 0.6 * sp + 0.2 ? 1 : 0);
+    const drift = this.windPx * 0.12;
+    for (let k = 0; k < n; k++) {
+      const side = k === 0 ? r() - 0.5 : (k === 1 ? -1 : 1) * (0.3 + r() * 0.7);
+      this.fx.add(1, x + (r() - 0.5) * 1.5, y - 0.6 - r() * 0.8,
+        side * (big ? 80 : 55) + drift, -(18 + r() * (big ? 70 : 45)) * (0.6 + 0.4 * sp),
+        (big ? 0.75 : 0.45) + r() * 0.55, (0.12 + 0.28 * sp) * (0.65 + 0.35 * r()), s.top + 0.5, s.z);
+    }
+  }
+
+  private fxState = 1;
+  /** Visual-only random stream (mulberry32) for splash variety. */
+  private readonly fxRand = (): number => {
+    let t = (this.fxState = (this.fxState + 0x6d2b79f5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 
   /** Droplets on one top frame: pinning, sideways travel, merging, corners. */
   private stepLedge(s: LedgeSurface, dt: number): void {
@@ -361,9 +470,10 @@ export class RainSim {
       const vol = b.vol[i], r = beadRadius(vol), half = beadSpread(vol);
       const a = SLOPE_ACCEL * slopeOver(s, b.x[i], half) + WIND_ACCEL * wind * Math.min(1, r / 3);
       // At a corner: the water gathers there (checked first, so nothing can
-      // pile up at the frame's end).
-      if (b.x[i] < half * 0.5) { s.cornerL += vol; b.remove(i); this.dirty = true; continue; }
-      if (b.x[i] > s.width - half * 0.5) { s.cornerR += vol; b.remove(i); this.dirty = true; continue; }
+      // pile up at the frame's end). On a rounded corner that is where the curve steepens.
+      const endZone = Math.max(half * 0.5, effectiveRadius(s.width, s.radius) * 0.45);
+      if (b.x[i] < endZone) { s.cornerL += vol; b.remove(i); this.dirty = true; continue; }
+      if (b.x[i] > s.width - endZone) { s.cornerR += vol; b.remove(i); this.dirty = true; continue; }
       // Overflow: a puddle larger than the frame can hold sheds its excess
       // downhill — into the corner if that is where the excess would land.
       if (vol > MAX_MASS) {
@@ -399,20 +509,20 @@ export class RainSim {
         this.dirty = true;
       }
       // Reached a corner: the water gathers there.
-      if (b.x[i] < half * 0.5) { s.cornerL += b.vol[i]; b.remove(i); this.dirty = true; }
-      else if (b.x[i] > s.width - half * 0.5) { s.cornerR += b.vol[i]; b.remove(i); this.dirty = true; }
+      if (b.x[i] < endZone) { s.cornerL += b.vol[i]; b.remove(i); this.dirty = true; }
+      else if (b.x[i] > s.width - endZone) { s.cornerR += b.vol[i]; b.remove(i); this.dirty = true; }
     }
     this.mergeLedge(s);
     // Corners: a drop detaches once enough water has gathered, and falls beside the window.
     if (s.cornerL > s.nextL) {
       const v = Math.min(s.cornerL, MAX_DRIP_VOL);
       s.cornerL -= v; s.nextL = this.nextDrip();
-      this.release(s.left - 1.5, s.top + 2, v, s.z, s.id, -1);
+      this.release(s.left - 1.5, this.cornerReleaseY(s), v, s.z, s.id, -1);
     }
     if (s.cornerR > s.nextR) {
       const v = Math.min(s.cornerR, MAX_DRIP_VOL);
       s.cornerR -= v; s.nextR = this.nextDrip();
-      this.release(s.left + s.width + 1.5, s.top + 2, v, s.z, s.id, 1);
+      this.release(s.left + s.width + 1.5, this.cornerReleaseY(s), v, s.z, s.id, 1);
     }
     // Wet trace fades.
     const k = Math.exp(-WET_DECAY * dt);
@@ -479,12 +589,13 @@ export class RainSim {
       }
       if (land) {
         this.addLedgeWater(land, x - land.left, d.vol[i]);
-        if (d.vol[i] > 1.2) this.splash(x, land.top - 1, d.vol[i], sp);
+        const fy = land.top + dropAt(land.width, land.radius, x - land.left);
+        if (d.vol[i] > 1.2) this.splash(x, fy - 1, d.vol[i], sp, land.top + 0.5, land.z);
         d.remove(i); continue;
       }
       const t = this.taskbar;
       if (t && t.top > y0 && t.top <= y1 && this.depositTaskbar(x, d.vol[i])) {
-        this.splash(x, t.top - 1, d.vol[i], sp);
+        this.splash(x, t.top - 1, d.vol[i], sp, t.top + 0.5, -1);
         d.remove(i); continue;
       }
       if (y1 > this.viewH + 10 || x < -100 || x > this.viewW + 100) {
@@ -494,12 +605,12 @@ export class RainSim {
     }
   }
 
-  private splash(x: number, y: number, vol: number, sp: number): void {
+  private splash(x: number, y: number, vol: number, sp: number, floor = Infinity, z = -1): void {
     const n = Math.min(4, 1 + Math.floor(vol / 2));
-    this.fx.add(0, x, y, 0, 0, 1.5, 0.3);
+    this.fx.add(0, x, y, 0, 0, 1.5, 0.3, Infinity, z);
     for (let k = 0; k < n; k++) {
       if (this.rng() > 0.35 + sp) continue;
-      this.fx.add(1, x, y, (this.rng() - 0.5) * 90, -40 - this.rng() * 70 * (0.5 + sp), 0.7 + this.rng() * 0.8, 0.45);
+      this.fx.add(1, x, y, (this.rng() - 0.5) * 90, -40 - this.rng() * 70 * (0.5 + sp), 0.7 + this.rng() * 0.8, 0.45, floor, z);
     }
   }
 
@@ -524,6 +635,35 @@ export class RainSim {
     }
     this.stats.evaporated += ev; this.stats.lost += lost;
     if (moved > 1e-4 || ev > 1e-5 || lost > 0) this.dirty = true;
+    if (t.cornerR > 0) this.stepTaskbarEnds(t);
+  }
+
+  /**
+   * The Dock's rounded ends: water cannot rest on the curve. It runs off the last part of
+   * each end and drips from the side of the Dock now and then (falling to the screen
+   * bottom); a suspended display keeps it where it is.
+   */
+  private stepTaskbarEnds(t: TaskbarWater): void {
+    const R = effectiveRadius(t.width, t.cornerR);
+    const n = Math.max(1, Math.min(Math.floor(t.cols / 2), Math.ceil((R * END_RUNOFF) / CELL)));
+    const L = t.level, anyRegion = this.regions.length > 0;
+    for (const side of [-1, 1]) {
+      const edgeX = side < 0 ? t.left : t.left + t.width;
+      if (anyRegion && this.suspendedAt(side < 0 ? edgeX + 1 : edgeX - 1, t.top)) continue;
+      let run = 0;
+      for (let k = 0; k < n; k++) {
+        const c = side < 0 ? k : t.cols - 1 - k;
+        run += L[c]; L[c] = 0;
+      }
+      if (side < 0) t.endL += run; else t.endR += run;
+      if (run > 1e-4) this.dirty = true;
+      const acc = side < 0 ? t.endL : t.endR, next = side < 0 ? t.nextL : t.nextR;
+      if (acc > next) {
+        const v = Math.min(acc, MAX_DRIP_VOL);
+        if (side < 0) { t.endL -= v; t.nextL = this.nextDrip(); } else { t.endR -= v; t.nextR = this.nextDrip(); }
+        this.release(edgeX + side * 1.5, t.top + R + 2, v, -1, -1, side);
+      }
+    }
   }
 
   /** A moving cursor pushes water along frames and the taskbar; at rest it does nothing. */
@@ -573,7 +713,8 @@ export class RainSim {
     for (let i = f.n - 1; i >= 0; i--) {
       if (f.kind[i] === 0) { f.r[i] += 26 * dt; f.a[i] -= 1.6 * dt; }
       else { f.vy[i] += GRAVITY * 0.5 * dt; f.x[i] += f.vx[i] * dt; f.y[i] += f.vy[i] * dt; f.a[i] -= 1.4 * dt; }
-      if (f.a[i] <= 0) f.remove(i);
+      // Landed back on its frame: the droplet joins the water there (never falls through it).
+      if (f.a[i] <= 0 || (f.vy[i] > 0 && f.y[i] > f.floor[i])) f.remove(i);
     }
   }
 }

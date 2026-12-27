@@ -3,7 +3,7 @@
  *
  *   Picture   a live preview shaped like this screen, with the chosen effects playing over it:
  *             drag (or arrow keys) to move the picture, slider / wheel to zoom
- *   Details   title, season, the effects that play over it (the season's effects as toggle
+ *   Details   title, tags (TagsField), season, the effects that play over it (the season's effects as toggle
  *             tiles, each with its own amount; the others behind "Show all effects"; only
  *             combinations the Scene Engine can run, userEffects.ts), and the tone
  *             (brightness, warmth) baked into the saved picture
@@ -17,6 +17,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Sheet from './Sheet';
 import LiveEffect from './LiveEffect';
+import TagsField from './TagsField';
 import { EFFECT_ICON, SEASON_UI } from './seasonUi';
 import { IconCheck, IconImagePlus, IconReset } from './Icons';
 import { useReducedMotion } from '../hooks/useReducedMotion';
@@ -73,6 +74,8 @@ export default function WallpaperCreator({ start, onClose, onSaved }: Props) {
   const cal = calendarSeason().season;
 
   const [title, setTitle] = useState(() => editing?.title ?? (start.mode === 'photo' ? titleFromFileName(start.file.name) : 'My wallpaper'));
+  const [tags, setTags] = useState<string[]>(() => editing?.tags ?? []);
+  const knownTags = useMemo(() => [...new Set(userLibrary().items.flatMap(w => w.tags))].sort(), []);
   const [season, setSeasonState] = useState<UserSeason>(editing?.season ?? cal);
   const [picks, setPicks] = useState<EffectPick[]>(() => editing?.effects ?? recommendedPicks(editing?.season ?? cal));
   // Effects of other seasons stay one click away; open from the start when one of them is picked.
@@ -195,7 +198,7 @@ export default function WallpaperCreator({ start, onClose, onSaved }: Props) {
       const id = editing?.id ?? await newWallpaperId();
       const files: UserWallpaper['files'] = { ...(editing?.files ?? {}) };
       const now = Date.now();
-      const details = { title: cleanTitle(title, kind === 'gradient' ? 'My sky' : 'My wallpaper'), season, effects: picks, ...legacyFields(picks, season), updatedAt: now };
+      const details = { title: cleanTitle(title, kind === 'gradient' ? 'My sky' : 'My wallpaper'), season, effects: picks, ...legacyFields(picks, season), tags, updatedAt: now };
       let meta: Omit<UserWallpaper, 'id' | 'createdAt'>;
       if (kind === 'photo') {
         let base: Source = src!;
@@ -284,6 +287,12 @@ export default function WallpaperCreator({ start, onClose, onSaved }: Props) {
           </label>
 
           <div className="cr-field">
+            <span className="cr-label">Tags</span>
+            <TagsField tags={tags} onChange={setTags} known={knownTags} />
+            <span className="cr-hint">Words to find and filter it by in My wallpapers.</span>
+          </div>
+
+          <div className="cr-field">
             <span className="cr-label" id={`${titleId}-season`}>Season</span>
             <div className="cr-seasons" role="radiogroup" aria-labelledby={`${titleId}-season`}>
               {USER_SEASONS.map(s => {
@@ -351,7 +360,7 @@ function onRadioKeys(e: React.KeyboardEvent<HTMLElement>) {
   next.click();
 }
 
-interface PickerProps {
+export interface PickerProps {
   idBase: string;
   season: UserSeason;
   picks: EffectPick[];
@@ -365,7 +374,7 @@ interface PickerProps {
  * on; "No effects"; the other seasons' effects behind "Show all effects". A tile that cannot join
  * what is on stays focusable and says why (Rain and Snow never fall together, two at most…).
  */
-function EffectsPicker({ idBase, season, picks, onChange, showAll, onShowAll }: PickerProps) {
+export function EffectsPicker({ idBase, season, picks, onChange, showAll, onShowAll }: PickerProps) {
   const fit = seasonEffects(season);
   const others = otherEffects(season);
   const shownOthers = others.filter(k => showAll || picks.some(p => p.key === k));

@@ -33,8 +33,8 @@ const PopMenu = forwardRef<PopMenuHandle, Props>(function PopMenu({ label, entri
     if (!open || !button.current) { setPlace(null); return; }
     const r = button.current.getBoundingClientRect();
     const vw = window.innerWidth, vh = window.innerHeight, gap = 6, edge = 8;
-    // Stay above a bar fixed at the bottom of the window (Now showing in the main window).
-    const floor = Math.min(vh, document.querySelector('.nowbar')?.getBoundingClientRect().top ?? vh);
+    // Stay above a bar fixed at the bottom of the window (the player bar in the main window).
+    const floor = Math.min(vh, document.querySelector('.player-bar')?.getBoundingClientRect().top ?? vh);
     const below = floor - r.bottom - gap - edge, above = r.top - gap - edge;
     // The menu is in the page, hidden, until placed: its natural height decides the side.
     const h = root.current?.querySelector<HTMLElement>('.pop-menu')?.scrollHeight ?? 260;

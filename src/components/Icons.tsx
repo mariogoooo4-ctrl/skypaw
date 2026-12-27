@@ -404,3 +404,10 @@ export function IconImagePlus({ className, size = 16 }: IconProps) {
 export function IconSort({ className, size = 16 }: IconProps) {
   return svg20(size, className, <><path d="M6 4v12M3.5 13.5 6 16l2.5-2.5" /><path d="M11 5h6M11 9h4.5M11 13h3" /></>);
 }
+// ── Season rail and player bar (Direction 2) ──
+export function IconLayers({ className, size = 18 }: IconProps) {
+  return svg20(size, className, <><path d="M10 3 2.5 7 10 11l7.5-4Z" /><path d="M2.5 10.5 10 14.5l7.5-4M2.5 13.5 10 17.5l7.5-4" /></>);
+}
+export function IconChevronUp({ className, size = 14 }: IconProps) {
+  return svg20(size, className, <path d="M5.5 12 10 7.5 14.5 12" />);
+}

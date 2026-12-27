@@ -23,6 +23,10 @@ export const LAND_SLACK      = 0.98;     // a column filled to cap × this accep
 // Window corners (the tapered drift's tip rests on them)
 export const CORNER_RADIUS     = 8;      // Windows 11 top-corner radius (CSS px, scales with DPI)
 export const MAC_CORNER_RADIUS = 10;     // macOS window corner radius (CSS px)
+/** The Mac Dock's rounded ends: about a fifth of its height, at most 20 px (CSS px). */
+export const DOCK_CORNER_MAX   = 20;
+export const DOCK_CORNER_SHARE = 0.2;
+export const dockCornerRadius = (height: number): number => Math.min(DOCK_CORNER_MAX, Math.max(0, height) * DOCK_CORNER_SHARE);
 
 // Snow ageing and wind transport
 export const COMPACTION_TAU  = 18;       // s for fresh snow to compact

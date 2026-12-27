@@ -9,12 +9,15 @@
  *   • Streaks in three depth bands (parallax speed, length, width, alpha), wind
  *     shared with the overlay through wall-clock time (windAt).
  *   • Faint mist (visual only).
- *   • Subtle ground splashes where rain meets the taskbar line / screen bottom.
+ *   • Subtle ground splashes where rain meets the taskbar / Dock top or the screen bottom.
+ *     A streak ends exactly where it meets that surface (rounded Dock ends included):
+ *     only its part above is drawn, and it splashes where its head touches down.
  *   • Per-region suspension: no new rain spawns in a suspended region; drops
  *     already falling finish, so the rain settles instead of vanishing.
  */
 import { MAX_STREAKS, GRAVITY } from './constants.ts';
 import type { Rng } from '../snow/timestep.ts';
+import { topAt, streakVisibleShare, type TopProfile } from './edges.ts';
 
 export interface AtmosParams { intensity: number; speed: number; windStrength: number; windDirection: number; splashIntensity: number }
 
@@ -59,6 +62,10 @@ export class StreakPool {
   readonly alpha = new Float32Array(MAX_STREAKS); readonly depth = new Float32Array(MAX_STREAKS);
   /** 1 = parked (its spawn point is in a suspended region): not drawn, not moving. */
   readonly parked = new Uint8Array(MAX_STREAKS);
+  /** Share of the streak (from its tail) above the ground: 1 = all of it is drawn. */
+  readonly vis = new Float32Array(MAX_STREAKS).fill(1);
+  /** 1 once its head has touched the ground (it has splashed; it ends when its tail does). */
+  readonly landed = new Uint8Array(MAX_STREAKS);
 }
 
 const MAX_MIST = 120;
@@ -98,6 +105,11 @@ export class RainAtmosphere {
   viewW = 0; viewH = 0;
   /** Screen y where rain meets the ground (taskbar top), CSS px; null = view bottom. */
   groundY: number | null = null;
+  /**
+   * The ground's own shape when it does not span the screen (the Mac Dock: a centred bar
+   * with rounded ends). Beside it rain falls on to the bottom of the view.
+   */
+  groundBar: TopProfile | null = null;
   time: number;
   windPx = 0;
   readonly streaks = new StreakPool();
@@ -114,7 +126,28 @@ export class RainAtmosphere {
   setViewport(w: number, h: number): void {
     if (w !== this.viewW || h !== this.viewH) { this.viewW = w; this.viewH = h; if (!this.mistReady && w > 0) this.seedMist(); }
   }
-  setGround(y: number | null): void { this.groundY = y; }
+  setGround(y: number | null): void { this.groundY = y; this.groundBar = null; }
+  /**
+   * The taskbar / Dock as the ground (CSS px, `cornerR` = its rounded ends): rain ends on its
+   * top, follows its rounded ends down and falls past it beside a Dock shorter than the view.
+   */
+  setGroundRect(r: { left: number; top: number; right: number; cornerR?: number } | null): void {
+    if (!r) { this.groundY = null; this.groundBar = null; return; }
+    this.groundY = r.top;
+    const fullWidth = r.left <= 0.5 && r.right >= this.viewW - 0.5 && !(r.cornerR ?? 0);
+    this.groundBar = fullWidth ? null : { left: r.left, top: r.top, width: r.right - r.left, cornerR: r.cornerR ?? 0 };
+  }
+
+  /** Highest point of the ground (nothing above it can touch it). */
+  groundTop(): number { return Math.min(this.groundBar ? this.groundBar.top : this.groundY ?? this.viewH, this.viewH); }
+
+  /** Where a drop at screen x meets the ground (CSS px). */
+  groundAt = (x: number): number => {
+    const bottom = this.viewH;
+    const g = this.groundBar;
+    if (g) return Math.min(bottom, topAt(g, x));
+    return Math.min(this.groundY ?? bottom, bottom);
+  };
   /** Regions (CSS px) where rainfall is suspended (large foreground window). */
   setSuspended(regions: readonly Region[]): void { this.regions = regions.slice(); }
   get suspendedRegions(): readonly Region[] { return this.regions; }
@@ -175,6 +208,8 @@ export class RainAtmosphere {
       if (this.suspendedAt(x, 0)) { st.parked[i] = 1; return; }
     }
     st.parked[i] = 0;
+    st.vis[i] = 1;
+    st.landed[i] = 0;
     st.x[i] = x;
     st.y[i] = scatter ? r() * this.viewH : -r() * 200;
     st.vx[i] = this.windPx * ds * 0.8 + (r() - 0.5) * 15;
@@ -195,8 +230,8 @@ export class RainAtmosphere {
     const scatter = this.steps < 3;
     while (st.n < target) { this.spawn(st.n, scatter); st.n++; }
     if (st.n > target) st.n = target;
-    const ground = Math.min(this.groundY ?? this.viewH, this.viewH);
     const sp = p.splashIntensity / 100;
+    const groundAt = this.groundAt;
     const r = this.rng;
     for (let i = 0; i < st.n; i++) {
       if (st.parked[i]) {
@@ -208,15 +243,23 @@ export class RainAtmosphere {
       st.vx[i] += (this.windPx * (0.4 + st.depth[i] * 0.9) * 0.8 * (1.25 - 0.45 * st.depth[i]) - st.vx[i]) * Math.min(1, 2.5 * dt);
       st.x[i] += st.vx[i] * dt;
       st.y[i] += st.vy[i] * dt;
-      if (st.y[i] >= ground) {
-        // Subtle ground splash (near drops more often); the overlay owns the taskbar splash.
+      // The streak runs from its tail to its head along its velocity; it meets the ground
+      // with its head first and is gone once its tail has reached it too.
+      const m = Math.hypot(st.vx[i], st.vy[i]) || 1, hx = st.vx[i] / m * st.len[i] / 2, hy = st.vy[i] / m * st.len[i] / 2;
+      const x0 = st.x[i] - hx, y0 = st.y[i] - hy, x1 = st.x[i] + hx, y1 = st.y[i] + hy;
+      const k = y1 < this.groundTop() ? 1 : streakVisibleShare(x0, y0, x1, y1, groundAt);
+      st.vis[i] = k;
+      if (k < 1 && !st.landed[i]) {
+        st.landed[i] = 1;
+        // Subtle ground splash (near drops more often) where the head touched down; the
+        // overlay owns the taskbar splash.
+        const sx = x0 + (x1 - x0) * k, sy = groundAt(sx);
         if (st.depth[i] > 0.45 && r() < 0.22 * sp) {
-          this.splashes.add(0, st.x[i], ground - 1, 0, 0, 0.8 + st.depth[i] * 1.2, 0.18 + 0.12 * sp);
-          if (r() < 0.5) this.splashes.add(1, st.x[i], ground - 1, (r() - 0.5) * 40, -(20 + r() * 35) * (0.5 + sp), 0.5 + st.depth[i] * 0.4, 0.3);
+          this.splashes.add(0, sx, sy - 1, 0, 0, 0.8 + st.depth[i] * 1.2, 0.18 + 0.12 * sp);
+          if (r() < 0.5) this.splashes.add(1, sx, sy - 1, (r() - 0.5) * 40, -(20 + r() * 35) * (0.5 + sp), 0.5 + st.depth[i] * 0.4, 0.3);
         }
-        this.spawn(i, false);
-        continue;
       }
+      if (k <= 0.02) { this.spawn(i, false); continue; }
       if (st.x[i] < -60 || st.x[i] > this.viewW + 60) {
         st.x[i] = st.x[i] < -60 ? this.viewW + 55 : -55;
         // Wrapping onto a suspended monitor would be new rain there.

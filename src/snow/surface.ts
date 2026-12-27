@@ -107,15 +107,22 @@ export function createSurface(
   return s;
 }
 
+/**
+ * How far a frame with rounded top corners of radius `r` lies below its top line at `dx` px
+ * from its nearest end (0 on the flat part, r at the very end). Shared with the rain.
+ */
+export function roundedCornerDrop(dx: number, r: number): number {
+  if (r <= 0 || dx >= r) return 0;
+  const d = r - Math.max(0, dx);
+  return r - Math.sqrt(r * r - d * d);
+}
+
 /** Base contour: the frame's rounded top corners (0 where the top is flat or square). */
 export function buildBase(s: SnowSurface): void {
   const r = s.cornerR;
   for (let c = 0; c < s.cols; c++) {
     let b = 0;
-    if (r > 0) {
-      const dx = Math.min(c + 0.5, s.cols - c - 0.5) * COLUMN;
-      if (dx < r) b = r - Math.sqrt(r * r - (r - dx) * (r - dx));
-    }
+    if (r > 0) b = roundedCornerDrop(Math.min(c + 0.5, s.cols - c - 0.5) * COLUMN, r);
     s.base[c] = b;
   }
 }

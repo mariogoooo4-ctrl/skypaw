@@ -238,7 +238,7 @@ function formatDate(d: Date) { return d.toLocaleDateString([], { weekday: 'short
 const hourOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /**
- * Top-bar clock + weather pill (RC8: display only). The pill opens the forecast; the place and the units
+ * Clock + weather pill (RC8: display only; in the season rail's foot since Direction 2). The pill opens the forecast; the place and the units
  * live in Settings ("Add weather" and an error open it there), and refreshing is automatic.
  */
 export default function WeatherTimeWidget({ onSetUp }: { onSetUp?: () => void } = {}) {
@@ -272,32 +272,31 @@ export default function WeatherTimeWidget({ onSetUp }: { onSetUp?: () => void } 
   const errorText = error ? friendlyWeatherError(error) : null;
   const info = data ? symbolInfo(data.symbol) : null;
 
+  // The season rail's foot (Direction 2): one compact pill with the weather and the clock, then the one-tap
+  // "Matching weather" chip. The date and time stay readable to screen readers outside the live region.
+  const clock = <span className="wx-time" aria-hidden>{formatTime(now)}</span>;
   return (
-    <div className="wtw-container" ref={root}>
-      <div className="wtw-time-block" aria-label={`${formatDate(now)}, ${formatTime(now)}`}>
-        <span className="wtw-date">{formatDate(now)}</span>
-        <span className="wtw-dot" aria-hidden>·</span>
-        <span className="wtw-time">{formatTime(now)}</span>
-      </div>
+    <div className="wtw-container wtw-rail" ref={root}>
+      <div className="wtw-time-block sr-only">{formatDate(now)}, {formatTime(now)}</div>
 
       <div className="wtw-weather-block" aria-live="polite">
         {!config ? (
-          <button className="wtw-configure-btn wx-pill" onClick={setUp}>
-            <IconCloud size={15} /> Add weather
+          <button className="wtw-configure-btn wx-pill" onClick={setUp} aria-label="Add weather" title={`${formatDate(now)} · ${formatTime(now)}`}>
+            <IconCloud size={15} /> <span className="wx-word">Add weather</span>
           </button>
         ) : loading && !data ? (
-          <span className="wtw-loading wx-pill">Loading weather…</span>
+          <span className="wtw-loading wx-pill" title="Loading weather…"><IconCloud size={15} /><span className="wx-word">Loading weather…</span></span>
         ) : errorText && !data ? (
-          <button className="wtw-error wx-pill" onClick={setUp} title={`${errorText} Open weather settings.`}>
-            <IconAlert size={14} /> Weather unavailable
+          <button className="wtw-error wx-pill" onClick={setUp} title={`${errorText} Open weather settings.`} aria-label="Weather unavailable. Open weather settings">
+            <IconAlert size={14} /> <span className="wx-word">Weather unavailable</span>
           </button>
         ) : data && info ? (
           <button className="wx-pill wx-pill-data" onClick={() => setOpen(open ? null : 'info')} aria-expanded={open === 'info'} aria-controls={panelId}
+            title={`${info.label} in ${config.place.name.split(',')[0]} · ${formatDate(now)}`}
             aria-label={`${formatTemp(data.tempC, tempUnit)}, ${info.label} in ${config.place.name}. Show the forecast`}>
             <IconWeather kind={info.icon} size={17} />
             <span className="wx-temp">{formatTemp(data.tempC, tempUnit)}</span>
-            <span className="wx-cond">{errorText ? 'Not updated' : info.label}</span>
-            <span className="wx-place">{config.place.name.split(',')[0]}</span>
+            {clock}
           </button>
         ) : null}
         {config && data && (
@@ -305,8 +304,8 @@ export default function WeatherTimeWidget({ onSetUp }: { onSetUp?: () => void } 
           <button className={`wxm-chip${match.on ? ' on' : ''}`} onClick={() => setWeatherMatchOn(!match.on)}
             aria-label={match.on ? 'Matching weather. Pause matching' : 'Weather matching paused. Match the weather again'}
             title={match.on ? 'The snow and rain follow the weather outside. Click to pause.' : 'Paused. Click to let the snow and rain follow the weather outside again.'}>
-            {match.on ? <><span className="wxm-dot" aria-hidden /><span className="wxm-chip-text">Matching weather</span><IconPause size={11} /></>
-              : <><IconPlay size={11} /><span className="wxm-chip-text">Match weather</span></>}
+            {match.on ? <><span className="wxm-dot" aria-hidden /><IconPause size={11} /></>
+              : <IconPlay size={11} />}
           </button>
         )}
       </div>
@@ -347,6 +346,10 @@ export default function WeatherTimeWidget({ onSetUp }: { onSetUp?: () => void } 
                   })}
                 </ol>
               )}
+              <div className="wx-match-row">
+                <span className="wx-match-text">{match.on ? <><span className="wxm-dot" aria-hidden /> Matching the weather outside</> : 'Weather matching is paused'}</span>
+                <button className="btn-secondary btn-sm" onClick={() => setWeatherMatchOn(!match.on)}>{match.on ? 'Pause' : 'Match again'}</button>
+              </div>
               {errorText && <p className="wtw-config-error" role="alert"><IconAlert size={13} /> Not updated: {errorText}</p>}
               <div className="wx-foot">
                 <span className="wx-updated">Updated {hourOf(new Date(data.fetchedAt).toISOString())}</span>

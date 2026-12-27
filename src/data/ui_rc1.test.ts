@@ -20,13 +20,14 @@ test('icons: no emoji or glyph icons in Browse, the sheets, weather, the first r
   for (const f of [
     'components/Browse.tsx', 'components/Hero.tsx', 'components/LookCard.tsx', 'components/LookRow.tsx', 'components/DetailsSheet.tsx',
     'components/Settings.tsx', 'components/Onboarding.tsx', 'components/UndoToast.tsx', 'components/PopMenu.tsx',
-    'components/WeatherTimeWidget.tsx', 'pages/QuickControlsView.tsx',
+    'components/WeatherTimeWidget.tsx', 'pages/QuickControlsView.tsx', 'components/SeasonRail.tsx', 'components/PlayerBar.tsx',
   ]) {
     const m = ICON_GLYPHS.exec(code(f));
     assert.equal(m, null, `${f}: glyph icon ${m?.[0]}`);
   }
   // Effects are drawn with the line icons of Icons.tsx (EFFECT_ICON).
-  for (const f of ['components/Hero.tsx', 'components/LookCard.tsx', 'components/DetailsSheet.tsx', 'components/Settings.tsx'])
+  // Direction 2: the look chips (with their effect icons) moved from the hero to the player bar.
+  for (const f of ['components/PlayerBar.tsx', 'components/LookCard.tsx', 'components/DetailsSheet.tsx', 'components/Settings.tsx'])
     assert.match(src(f), /EFFECT_ICON\[/, f);
   assert.match(src('components/Hero.tsx'), /<IconSnowball size=\{15\} \/> Play with snow/);
   assert.match(src('pages/QuickControlsView.tsx'), /<IconSnowball size=\{14\} \/> Play with snow/);

@@ -123,17 +123,19 @@ test('hub: the calendar season, style and time of day', () => {
   assert.equal(timeOf({ tags: ['art deco'], id: 'y', title: 'Y', type: 'illustration' } as never), 'night', 'art deco scenes are night scenes');
 });
 
-test('hub: the shell is the top bar and one Browse screen; Settings and Details are sheets (RC8)', () => {
+test('hub: the shell is the season rail, one Browse screen and the player bar; Settings and Details are sheets', () => {
   const app = src('App.tsx');
   assert.match(app, /import '\.\/hub\.css'/);
-  assert.match(app, /<TopBar\b/);
-  const top = src('components/TopBar.tsx');
+  // Direction 2 (the owner's choice, 2026-12) reverses RC8's "no sidebar": the season rail replaces the top bar.
+  assert.match(app, /<SeasonRail\b/);
+  assert.ok(!/<TopBar\b/.test(app), 'no top bar any more');
+  const top = src('components/SeasonRail.tsx');
   assert.match(top, /role="search"/);
   assert.match(top, /e\.key === 'k'|key\.toLowerCase\(\) === 'k'/i, 'Ctrl+K focuses the search');
   assert.match(top, /<WeatherTimeWidget/);
   assert.match(top, /aria-label="Settings"/, 'one gear opens Settings');
   assert.match(top, /Skypaw/);
-  assert.ok(!/<Sidebar\b/.test(app), 'no sidebar');
+  assert.ok(!/<Sidebar\b/.test(app), 'not the old RC2 sidebar');
   assert.match(app, /<Browse\b/);
   assert.match(app, /<DetailsSheet\b/);
   assert.match(app, /<Sheet labelledBy="settings-title"/);
@@ -141,9 +143,10 @@ test('hub: the shell is the top bar and one Browse screen; Settings and Details 
   assert.match(sheet, /role="dialog" aria-modal="true" aria-labelledby=\{labelledBy\}/);
   assert.match(sheet, /e\.key === 'Escape'/, 'Esc closes a sheet');
   assert.match(sheet, /e\.key !== 'Tab'|e\.key === 'Tab'/, 'focus stays inside the sheet');
-  const hero = src('components/Hero.tsx');
-  assert.match(hero, /role="radiogroup" aria-labelledby=\{`\$\{titleId\}-look`\}/);
-  assert.match(hero, /role="radiogroup" aria-labelledby=\{`\$\{titleId\}-amount`\}/);
+  // Direction 2: Look and Amount moved from the hero to the player bar, so they never scroll away.
+  const bar = src('components/PlayerBar.tsx');
+  assert.match(bar, /role=\{probe \? undefined : 'radiogroup'\} aria-labelledby=\{probe \? undefined : `\$\{id\}-look`\}/);
+  assert.match(bar, /role="radiogroup" aria-labelledby=\{`\$\{id\}-amount`\}/);
   const det = src('components/DetailsSheet.tsx');
   assert.match(det, /About this picture/);
   assert.match(det, /More like this/);

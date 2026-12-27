@@ -86,7 +86,8 @@ test('effects (RC8): one Amount word set; the card shows its look and previews i
   assert.match(card, /look-fx-preview/);
   const amount = src('data/amount.ts');
   assert.match(amount, /off: 'Off', light: 'Light', medium: 'Medium', heavy: 'Heavy'/);
-  for (const f of ['components/Hero.tsx', 'pages/QuickControlsView.tsx', 'components/Onboarding.tsx']) assert.match(src(f), /AMOUNT_LABELS\[a\]/, f);
+  // Direction 2: the main window's Amount moved from the hero to the player bar.
+  for (const f of ['components/PlayerBar.tsx', 'pages/QuickControlsView.tsx', 'components/Onboarding.tsx']) assert.match(src(f), /AMOUNT_LABELS\[a\]/, f);
 });
 
 test('performance: no backdrop blur in the main window; the new layers have no looping animation', () => {

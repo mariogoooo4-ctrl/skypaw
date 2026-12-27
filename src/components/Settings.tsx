@@ -7,7 +7,7 @@
  * snow and rain preferences, full-screen windows, Quality), the clear and reset buttons, giving the desktop
  * back to Windows, and About (version, displays). Overlay diagnostics stay in dev builds only.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { PerfMode } from '../engine/performance';
 import type { MonitorInfo } from '../data/monitorState';
@@ -37,8 +37,8 @@ interface SettingsProps {
   /** Wallpaper on the desktop is Skypaw's (enables "Give the desktop back to Windows"). */
   onDesktop: boolean;
   onStopDesktop: () => void;
-  /** Open with the weather place editor ready (from the top bar's "Add weather"). */
-  focus?: 'weather';
+  /** Open with the weather place editor ready (the rail's "Add weather"), or with Fine-tune open (the player bar's ⋯). */
+  focus?: 'weather' | 'finetune';
 }
 
 const QUALITY: Array<{ id: PerfMode; label: string; hint: string }> = [
@@ -123,6 +123,19 @@ export default function Settings(p: SettingsProps) {
   const [startupError, setStartupError] = useState<string | null>(null);
   const [monitors, setMonitors] = useState<MonitorInfo[] | null>(null);
   const [cleared, setCleared] = useState(false);
+  // The player bar's "Fine-tune…": open the disclosure and bring it into view, after the sheet has focused its heading.
+  const fineTune = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (p.focus !== 'finetune') return;
+    const id = requestAnimationFrame(() => {
+      const d = fineTune.current;
+      if (!d) return;
+      d.open = true;
+      d.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+      d.scrollIntoView({ block: 'start' });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [p.focus]);
   useEffect(() => {
     invoke<AppSettingsSnapshot>('get_app_settings').then(s => setStartWithWindows(s.startWithWindows))
       .catch(() => setStartupError('This setting could not be read. Restart Skypaw to try again.'));
@@ -178,7 +191,7 @@ export default function Settings(p: SettingsProps) {
       </section>
       <UpdatesSection />
 
-      <details className="ft">
+      <details className="ft" ref={fineTune}>
         <summary>Fine-tune</summary>
         <div className="ft-body">
           {running.length === 0 ? (
