@@ -38,15 +38,17 @@ for arch in arm64 x86_64; do
 
   thinned=0
   while IFS= read -r -d '' f; do
-    archs="$(lipo -archs "$f" 2>/dev/null || true)"
-    case " $archs " in
-      *" arm64 "*" x86_64 "*|*" x86_64 "*" arm64 "*)
-        lipo "$f" -thin "$arch" -output "$f.thin"
-        chmod "$(stat -f '%Lp' "$f")" "$f.thin"
-        mv -f "$f.thin" "$f"
-        thinned=$((thinned + 1))
-        ;;
-    esac
+    archs=" $(lipo -archs "$f" 2>/dev/null || true) "
+    # lipo prints the slices separated by single spaces ("x86_64 arm64"), so test each
+    # name as a whole word on its own; one pattern holding both names never matches.
+    case "$archs" in *" arm64 "*) has_arm=1 ;; *) has_arm=0 ;; esac
+    case "$archs" in *" x86_64 "*) has_x64=1 ;; *) has_x64=0 ;; esac
+    if [ "$has_arm" = 1 ] && [ "$has_x64" = 1 ]; then
+      lipo "$f" -thin "$arch" -output "$f.thin"
+      chmod "$(stat -f '%Lp' "$f")" "$f.thin"
+      mv -f "$f.thin" "$f"
+      thinned=$((thinned + 1))
+    fi
   done < <(find "$work/$name" -type f -perm -u+x -print0)
   [ "$thinned" -gt 0 ] || { echo "::error::no universal binary found in $app"; exit 1; }
 

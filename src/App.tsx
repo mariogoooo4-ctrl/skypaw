@@ -800,7 +800,7 @@ function App() {
         </div>
       )}
       <UndoToast toast={toast} onDismiss={() => setToast(null)} />
-      <UpdateBanner onOpenUpdates={() => setSheet({ kind: 'settings', focus: 'updates' })} />
+      <UpdateBanner held={welcome} onOpenUpdates={() => setSheet({ kind: 'settings', focus: 'updates' })} />
       <LockScreenOffer wallpaperId={sceneWallpaper} />
     </div>
   );

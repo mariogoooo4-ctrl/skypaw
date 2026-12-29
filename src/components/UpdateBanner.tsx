@@ -8,7 +8,9 @@
  *    one-time "Move Skypaw to Applications" card with Show in Finder (once per version).
  *
  * It never shows for checks, downloads or their errors (those live in Settings › Updates).
- * Mounting it also starts the automatic checks (updateStore.ts).
+ * Mounting it also starts the automatic checks (updateStore.ts). While `held` (the first-start welcome
+ * is open, a modal dialog with a dim backdrop) it shows no card: the card would sit under the
+ * backdrop and outside the dialog for screen readers. It appears once the welcome is done.
  */
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { IconAtmos, IconClose } from './Icons';
@@ -19,12 +21,13 @@ import {
 } from './updateStore';
 import './updates.css';
 
-export default function UpdateBanner({ onOpenUpdates }: { onOpenUpdates?: () => void }) {
+export default function UpdateBanner({ onOpenUpdates, held = false }: { onOpenUpdates?: () => void; held?: boolean }) {
   const { status, dismissed, prefs } = useSyncExternalStore(subscribeUpdates, getUpdateSnapshot);
   useEffect(() => startAutoUpdates(), []);
 
   let card: ReactNode = null;
-  if ((status.kind === 'ready' && dismissed !== status.version) || status.kind === 'installing') {
+  if (held) card = null;
+  else if ((status.kind === 'ready' && dismissed !== status.version) || status.kind === 'installing') {
     card = (
       <div className="update-banner">
         <IconAtmos size={26} />

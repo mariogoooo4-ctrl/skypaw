@@ -47,3 +47,18 @@ test('update ui: wired through Rust to the tray menu and Quick Controls, actions
   // Closing the main window hides it (its page, and so the updater, keeps running).
   assert.match(lib, /CloseRequested \{ api, \.\. \} = event \{\s*api\.prevent_close\(\);\s*let _ = window\.hide\(\);/);
 });
+
+test('update card: held while the first-start welcome is open, so it is never under its backdrop', () => {
+  const b = src('components/UpdateBanner.tsx');
+  assert.match(b, /held = false/);
+  assert.match(b, /if \(held\) card = null;/);
+  assert.match(b, /useEffect\(\(\) => startAutoUpdates\(\), \[\]\)/, 'checks still start while held');
+  assert.match(src('App.tsx'), /<UpdateBanner held=\{welcome\}/);
+});
+
+test('mac archives: the universal check tests each slice name as a word (lipo prints "x86_64 arm64")', () => {
+  const sh = readFileSync(new URL('../../scripts/mac_updater_archives.sh', import.meta.url), 'utf8');
+  assert.doesNotMatch(sh, /\*" arm64 "\*" x86_64 "\*/, 'that pattern needs two spaces between the names and never matches');
+  assert.match(sh, /\*" arm64 "\*\) has_arm=1/);
+  assert.match(sh, /\*" x86_64 "\*\) has_x64=1/);
+});
