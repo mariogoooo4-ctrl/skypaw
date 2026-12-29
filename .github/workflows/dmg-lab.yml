@@ -27,8 +27,8 @@ jobs:
         run: bash scripts/mac_codesign_setup.sh
       - name: Signed and unsigned disk images
         run: |
-          set -uo pipefail
-          note() { echo "::notice title=$1::$(printf '%s' "$2" | tr '\n' ' ' | cut -c1-900)"; }
+          set +e -uo pipefail
+          note() { echo "::notice title=$1::$(printf '%s' "${2:-(no output)}" | tr '\n' ' ' | cut -c1-900)"; }
           mkdir -p src/Skypaw-Test && echo hello > src/Skypaw-Test/readme.txt
           o=$(hdiutil create -quiet -volname SkypawTest -srcfolder src/Skypaw-Test -ov -format UDZO signed.dmg 2>&1); note "create exit=$?" "$o"
           o=$(codesign --force --sign "$APPLE_SIGNING_IDENTITY" signed.dmg 2>&1); note "sign exit=$?" "$o"
@@ -42,7 +42,7 @@ jobs:
           o=$(codesign -dvv converted.dmg 2>&1); note "converted: codesign -d exit=$?" "$o"
       - name: Open both as downloaded files (quarantined), like Chrome does
         run: |
-          set -uo pipefail
+          set +e -uo pipefail
           spctl --status || true
           res=""
           for f in signed unsigned converted; do
