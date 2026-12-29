@@ -36,7 +36,10 @@ jobs:
         env:
           ATMOS_PUBLIC_BUILD: '1'
           CI: 'true'
-        run: bash lab/update/e2e-build.sh
+        run: |
+          set -o pipefail
+          mkdir -p lab-out
+          bash lab/update/e2e-build.sh 2>&1 | tee lab-out/e2e-build.log
       - name: Update by clicking the banner
         id: banner
         continue-on-error: true
@@ -76,7 +79,7 @@ jobs:
         run: |
           set -e
           mkdir -p lab-out && cd lab-out
-          for f in build-old.log build-new.log; do [ -f "$f" ] && { tail -c 100000 "$f" > "${f%.log}-tail.log"; rm -f "$f"; }; done
+          for f in build-old.log build-new.log e2e-build.log; do [ -f "$f" ] && { tail -c 100000 "$f" > "${f%.log}-tail.log"; rm -f "$f"; }; done
           echo "${{ github.sha }} ${{ job.status }} banner=${{ steps.banner.outcome }} hook=${{ steps.hook.outcome }} dmg=${{ steps.dmg.outcome }} translocated=${{ steps.translocated.outcome }}" > status.txt
           git init -q && git checkout -q -b r && git add -A
           git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "update lab e2e ${{ matrix.runner }} ${{ github.sha }}"

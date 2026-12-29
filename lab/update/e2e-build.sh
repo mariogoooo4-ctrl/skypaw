@@ -22,12 +22,15 @@ B=src-tauri/target/universal-apple-darwin/release/bundle
 rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 mkdir -p "$LAB_BUILD/old" "$LAB_BUILD/new" lab-out
 
-echo "== throwaway updater key (no password)"
+echo "== throwaway updater key"
+# With a random password, like the release's key: `tauri signer sign` (used by
+# scripts/mac_updater_archives.sh) failed in the lab with an empty one (e2e run 3).
+PW="lab-$(uuidgen)"
 rm -f "$KEY" "$KEY.pub"
-npx tauri signer generate --ci -w "$KEY" -f >/dev/null
+npx tauri signer generate --ci -p "$PW" -w "$KEY" -f >/dev/null
 test -s "$KEY" && test -s "$KEY.pub"
 export TAURI_SIGNING_PRIVATE_KEY="$(cat "$KEY")"
-export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$PW"
 
 conf() { # version file
   python3 -I - "$1" "$(cat "$KEY.pub")" "$PORT" >"$2" <<'PY'
@@ -64,7 +67,8 @@ npx tauri build --target universal-apple-darwin --bundles app --config "$RUNNER_
 echo "new build: $(( $(date +%s) - t )) s"
 if [ -f scripts/mac_updater_archives.sh ]; then
   echo "== per-arch updater archives (scripts/mac_updater_archives.sh)"
-  bash scripts/mac_updater_archives.sh "$B/macos/Skypaw.app" "$LAB_BUILD/new" "$NEW_VERSION" src-tauri/Entitlements.plist
+  bash -x scripts/mac_updater_archives.sh "$B/macos/Skypaw.app" "$LAB_BUILD/new" "$NEW_VERSION" src-tauri/Entitlements.plist 2>&1 \
+    | grep -v -E 'TAURI_SIGNING|PRIVATE' | tee lab-out/mac-updater-archives.log
   ARCHIVES=per-arch
 else
   cp "$B/macos/Skypaw.app.tar.gz" "$LAB_BUILD/new/Skypaw-Mac.app.tar.gz"
