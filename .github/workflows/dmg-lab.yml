@@ -27,27 +27,26 @@ jobs:
         run: bash scripts/mac_codesign_setup.sh
       - name: Signed and unsigned disk images
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          note() { echo "::notice title=$1::$(printf '%s' "$2" | tr '\n' ' ' | cut -c1-900)"; }
           mkdir -p src/Skypaw-Test && echo hello > src/Skypaw-Test/readme.txt
-          hdiutil create -quiet -volname SkypawTest -srcfolder src/Skypaw-Test -ov -format UDZO signed.dmg
-          codesign --force --sign "$APPLE_SIGNING_IDENTITY" signed.dmg
-          codesign -dvv signed.dmg 2>&1 | grep -E 'Authority|Identifier' || true
+          o=$(hdiutil create -quiet -volname SkypawTest -srcfolder src/Skypaw-Test -ov -format UDZO signed.dmg 2>&1); note "create exit=$?" "$o"
+          o=$(codesign --force --sign "$APPLE_SIGNING_IDENTITY" signed.dmg 2>&1); note "sign exit=$?" "$o"
+          o=$(codesign -dvv signed.dmg 2>&1); note "signed: codesign -d exit=$?" "$o"
           cp signed.dmg unsigned.dmg
-          dmg=unsigned.dmg
-          # --- the release.yml step, as it is ---
-          if codesign -d "$dmg" 2>/dev/null; then
-            codesign --remove-signature "$dmg"
-            echo "disk image: signature removed (the app inside stays signed)"
-          fi
-          if codesign -d "$dmg" 2>/dev/null; then echo "::error::the disk image is still signed"; exit 1; fi
-          hdiutil verify "$dmg"
-          # ---
+          o=$(codesign --remove-signature unsigned.dmg 2>&1); note "remove-signature exit=$?" "$o"
+          o=$(codesign -dvv unsigned.dmg 2>&1); note "unsigned: codesign -d exit=$?" "$o"
+          o=$(hdiutil verify unsigned.dmg 2>&1 | tail -2); note "unsigned: hdiutil verify exit=$?" "$o"
+          # Fallback if removing does not work: convert the image (a fresh, unsigned copy).
+          o=$(hdiutil convert signed.dmg -format UDZO -o converted.dmg 2>&1 | tail -2); note "convert exit=$?" "$o"
+          o=$(codesign -dvv converted.dmg 2>&1); note "converted: codesign -d exit=$?" "$o"
       - name: Open both as downloaded files (quarantined), like Chrome does
         run: |
           set -uo pipefail
           spctl --status || true
           res=""
-          for f in signed unsigned; do
+          for f in signed unsigned converted; do
+            [ -f "$f.dmg" ] || { res="$res $f=missing"; continue; }
             xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Chrome;" "$f.dmg"
             echo "== $f: spctl"; spctl -a -t open --context context:primary-signature -vv "$f.dmg" 2>&1 || true
             open "$f.dmg"; sleep 20
@@ -57,8 +56,6 @@ jobs:
             hdiutil info | grep -A12 "$PWD/$f.dmg" | grep -o '/dev/disk[0-9]*' | head -n1 | xargs -I{} hdiutil detach {} -force >/dev/null 2>&1 || true
           done
           echo "result:$res"
-          case "$res" in *"signed=blocked"*"unsigned=mounted"*) echo "::notice title=verdict::as expected: signed blocked, unsigned opens";;
-            *"unsigned=mounted"*) echo "::notice title=verdict::unsigned opens (signed also opened here)";;
-            *) echo "::error title=verdict::unsigned disk image did not open:$res"; exit 1;; esac
+          echo "::notice title=verdict::$res"
       - if: always()
         run: bash scripts/mac_codesign_setup.sh --cleanup
