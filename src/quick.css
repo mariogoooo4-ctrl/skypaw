@@ -262,6 +262,16 @@ html.quick-mode, body.quick-mode, html.quick-mode #root {
   border-radius: 999px; background: none; color: #9db8ff; font: 600 12.5px inherit; font-family: inherit; cursor: pointer;
 }
 .qc3-open:hover { background: rgba(255, 255, 255, 0.06); color: #c3d3ff; }
+/* An update is ready (or failed to install): Open Skypaw shrinks to its icon, then a line and Restart. */
+.qc3-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; min-width: 0; }
+.qc3-foot .qc3-open { flex: none; margin-top: 0; padding: 7px; }
+.qc3-update-line { flex: 1; min-width: 0; font: 500 12px/16px inherit; font-family: inherit; color: #c9cdd6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qc3-update {
+  flex: none; padding: 6px 12px; border: none; border-radius: 999px; background: #3e6ae1; color: #fff;
+  font: 600 12px inherit; font-family: inherit; cursor: pointer;
+}
+.qc3-update:hover { background: #5b82ee; }
+.qc3-update:focus-visible { outline: 2px solid #9db8ff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .qc3 * { transition: none; } }
 @media (forced-colors: active) { .qc3 .qc3-amount button.on, .qc3-play.on, .qc3-seasons button.on { outline: 2px solid Highlight; } }
 /* My wallpapers / favourites: the heart for the wallpaper on the desktop (sent to the main window). */

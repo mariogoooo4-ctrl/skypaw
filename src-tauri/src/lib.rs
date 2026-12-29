@@ -13,6 +13,8 @@ mod cursor_play;
 mod autostart;
 mod single_instance;
 mod lock_screen;
+// In-app updates: install location, reveal in Finder, restart after install (macOS).
+mod update_support;
 
 use autostart::{get_autostart_state, set_autostart_state};
 
@@ -1344,6 +1346,15 @@ pub fn run() {
                 .build()?;
 
             app.manage(TrayItems { snowplay: item_snowplay.clone(), pause: item_pause.clone() });
+            // In-app updates: "Restart to update to Skypaw X" goes at the top of this menu while an
+            // update is ready (update_support.rs set_update_state), so it is reachable with the
+            // main window closed.
+            app.manage(update_support::TrayUpdate {
+                menu: menu.clone(),
+                item: MenuItemBuilder::with_id(update_support::TRAY_ITEM_ID, "Restart to update").build(app)?,
+                sep: PredefinedMenuItem::separator(app)?,
+                shown: Mutex::new(false),
+            });
 
             // ── Create tray icon ──────────────────────────────────────────
             let icon = app.default_window_icon()
@@ -1400,6 +1411,11 @@ pub fn run() {
                         "exit" => {
                             do_cleanup(app);
                             app.exit(0);
+                        }
+
+                        update_support::TRAY_ITEM_ID => {
+                            // The main window (hidden or not) owns the updater: it installs, or tries again.
+                            let _ = app.emit_to("main", update_support::UPDATE_ACTION_EVENT, serde_json::json!({ "type": "go" }));
                         }
 
                         _ => {}
@@ -1498,6 +1514,12 @@ pub fn run() {
             user_wallpapers::user_wallpaper_delete,
             user_wallpapers::user_wallpapers_save_index,
             user_wallpapers::user_wallpapers_load_index,
+            // In-app updates (update_support.rs; src/components/updateStore.ts)
+            update_support::app_install_location,
+            update_support::reveal_app_bundle,
+            update_support::restart_after_update,
+            update_support::set_update_state,
+            update_support::get_update_state,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

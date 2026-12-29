@@ -5,8 +5,17 @@ The app checks https://github.com/<repo>/releases/latest/download/latest.json
 release asset to download and its minisign signature (the .sig the Tauri bundler writes next
 to each updater artifact when TAURI_SIGNING_PRIVATE_KEY is set):
 
-  windows-x86_64              Skypaw-Setup.exe        (the NSIS setup itself, run in passive mode)
-  darwin-aarch64, -x86_64     Skypaw-Mac.app.tar.gz   (one universal app serves both)
+  windows-x86_64   Skypaw-Setup.exe              (the NSIS setup itself, run in passive mode)
+  darwin-aarch64   Skypaw-Mac-arm64.app.tar.gz   (the Apple silicon half of the universal app)
+  darwin-x86_64    Skypaw-Mac-x64.app.tar.gz     (the Intel half)
+
+The two Mac archives are cut from the one universal app the website's disk image holds
+(scripts/mac_updater_archives.sh), so each Mac downloads only its own half (about 100 MB
+instead of 200: the wallpapers are embedded in every architecture slice of the binary). The
+app picks the key by the architecture it runs as, so universal installs (1.1.0 to 1.3.0)
+update to their own half; one running under Rosetta gets the Intel half, which runs the same
+way. A release that only has the old universal Skypaw-Mac.app.tar.gz still works: it then
+serves both keys, as before.
 
 A platform is listed only when its file AND its .sig are in the folder. With no signed file at
 all nothing is written (a release built without the key has no latest.json, and the app simply
@@ -27,12 +36,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 WINDOWS_ASSET = "Skypaw-Setup.exe"
-MAC_ASSET = "Skypaw-Mac.app.tar.gz"
-PLATFORM_ASSETS = {
-    "windows-x86_64": WINDOWS_ASSET,
-    "darwin-aarch64": MAC_ASSET,
-    "darwin-x86_64": MAC_ASSET,
+MAC_ARM64_ASSET = "Skypaw-Mac-arm64.app.tar.gz"
+MAC_X64_ASSET = "Skypaw-Mac-x64.app.tar.gz"
+#: The universal archive of 1.2.0 to 1.3.0 releases: used for a Mac key only when that key's
+#: own archive is not in the folder.
+MAC_UNIVERSAL_ASSET = "Skypaw-Mac.app.tar.gz"
+#: Platform key -> the assets that can serve it, best first.
+PLATFORM_ASSETS: dict[str, tuple[str, ...]] = {
+    "windows-x86_64": (WINDOWS_ASSET,),
+    "darwin-aarch64": (MAC_ARM64_ASSET, MAC_UNIVERSAL_ASSET),
+    "darwin-x86_64": (MAC_X64_ASSET, MAC_UNIVERSAL_ASSET),
 }
+ALL_ASSETS = sorted({a for assets in PLATFORM_ASSETS.values() for a in assets})
 
 
 def asset_url(repo: str, tag: str, asset: str) -> str:
@@ -60,10 +75,12 @@ def build_manifest(version: str, tag: str, repo: str, signatures: dict[str, str]
             for key, entry in old.items():
                 if key in PLATFORM_ASSETS and isinstance(entry, dict) and entry.get("url") and entry.get("signature"):
                     platforms[key] = {"signature": str(entry["signature"]), "url": str(entry["url"])}
-    for key, asset in PLATFORM_ASSETS.items():
-        sig = signatures.get(asset)
-        if sig:
-            platforms[key] = {"signature": sig, "url": asset_url(repo, tag, asset)}
+    for key, assets in PLATFORM_ASSETS.items():
+        for asset in assets:
+            sig = signatures.get(asset)
+            if sig:
+                platforms[key] = {"signature": sig, "url": asset_url(repo, tag, asset)}
+                break
     if not platforms:
         return None
     return {
@@ -85,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     folder = Path(a.dir)
-    signatures = {asset: sig for asset in sorted(set(PLATFORM_ASSETS.values())) if (sig := read_signature(folder, asset))}
+    signatures = {asset: sig for asset in ALL_ASSETS if (sig := read_signature(folder, asset))}
     existing = None
     if a.existing and Path(a.existing).is_file():
         try:

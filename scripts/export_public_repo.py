@@ -149,12 +149,19 @@ Everything lives in this one public repository:
 - **In-app updates:** with the repository secret `TAURI_SIGNING_PRIVATE_KEY` (Settings >
   Secrets and variables > Actions; the whole content of the updater key file, whose public
   half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`), the builds are signed for
-  the updater and the release also gets `Skypaw-Mac.app.tar.gz` and `latest.json`
-  (`scripts/updater_manifest.py`). Installed apps read
+  the updater and the release also gets `Skypaw-Mac-arm64.app.tar.gz` and
+  `Skypaw-Mac-x64.app.tar.gz` (the Apple silicon and Intel halves of the universal app,
+  `scripts/mac_updater_archives.sh`) and `latest.json` (`scripts/updater_manifest.py`).
+  Installed apps read
   `releases/latest/download/latest.json` (at start and every 6 hours), download and verify the
   new version and offer a restart. Without the secret the release is as before, without
   `latest.json`, and apps find no update. Never lose the key: without it no installed copy
   accepts another update.
+- **Mac signing certificate:** with the secrets `APPLE_CERTIFICATE` (base64 of a self-signed
+  code-signing .p12) and `APPLE_CERTIFICATE_PASSWORD`, every Mac build is signed with that one
+  certificate (`scripts/mac_codesign_setup.sh`), so macOS keeps Skypaw's permissions after an
+  update. Make it once and keep it: a new certificate means every Mac user is asked again.
+  Without it the Mac builds are signed ad-hoc.
 
 ## Publish a version
 
@@ -168,14 +175,15 @@ Everything lives in this one public repository:
    ```
 
 3. Watch **Actions > Release**. When it is green, the release page has the three files
-   (five with the updater key: also `Skypaw-Mac.app.tar.gz` and `latest.json`).
+   (with the updater key also the two Mac updater archives, their `.sig` files and
+   `latest.json`).
 
 A dry run (build only, nothing published): **Actions > Release > Run workflow** with
 "publish" unticked; the files are kept as workflow artifacts for 14 days.
 
-The installers are not code-signed: Windows shows SmartScreen ("More info > Run anyway")
-and macOS asks for "Open Anyway" in System Settings > Privacy & Security. The website
-explains both. See BUILD.md for code signing.
+The installers are not signed by Microsoft or notarized by Apple: Windows shows SmartScreen
+("More info > Run anyway") and macOS asks for "Open Anyway" in System Settings > Privacy &
+Security. The website explains both. See BUILD.md for code signing.
 """
 
 

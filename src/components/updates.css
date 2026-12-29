@@ -18,5 +18,17 @@
 .update-banner .btn-primary:hover:not(:disabled) { background: var(--hb-accf-hover); box-shadow: none; }
 .update-banner :focus-visible { outline: none; box-shadow: 0 0 0 2px var(--hb-card3), 0 0 0 4px var(--hb-acc); }
 
+/* A failed install: Details is a link-styled button inside the line. */
+.update-banner-link {
+  padding: 0; border: 0; background: none; font: inherit; color: var(--hb-acc); text-decoration: underline;
+  text-underline-offset: 2px; cursor: pointer; border-radius: 3px;
+}
+.update-banner-link:hover { color: var(--hb-t1); }
+/* macOS "Move Skypaw to Applications": a few lines of text, its button under them. */
+.update-banner-move { align-items: flex-start; }
+.update-banner-move .update-banner-text { gap: 2px; }
+.update-banner-actions { display: flex; gap: 8px; margin-top: 8px; }
+.updates-move { margin-top: 4px; max-width: 46ch; }
+
 .updates-progress { height: 4px; margin-top: 8px; max-width: 280px; border-radius: 2px; background: var(--hb-line2); overflow: hidden; }
 .updates-progress > div { height: 100%; border-radius: 2px; background: var(--hb-acc); transition: width 160ms linear; }

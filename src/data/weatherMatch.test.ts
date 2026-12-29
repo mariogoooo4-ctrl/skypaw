@@ -403,6 +403,11 @@ test('location: errors become plain sentences that say where to turn it on', () 
   for (const c of ['denied', 'off', 'timeout', 'unavailable', 'unsupported'] as const) {
     assert.match(locationErrorText(c, false), /search for your town/i, `${c}: the place search is offered`);
   }
+  // macOS asked again (after an update): the automatic refresh never prompts, and says how to allow it.
+  assert.equal(locationErrorCode('ask'), 'ask');
+  assert.match(locationErrorText('ask', true), /Use my location/);
+  assert.match(locationErrorText('ask', true), /last place/);
+  assert.equal(parseLocationPrefs(JSON.stringify({ v: 1, consent: 'granted', offered: true, locatedAt: 5, lastError: 'ask' })).lastError, 'ask');
   assert.match(LOCATION_PRIVACY, /stays on this computer/);
   assert.match(LOCATION_PRIVACY, /about 1 km/);
   assert.match(LOCATION_PRIVACY, /MET Norway/);

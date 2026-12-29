@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { emitTo } from '@tauri-apps/api/event';
 import '../quick.css';
+import { UPDATE_ACTION_EVENT, UPDATE_STATE_EVENT, UPDATE_UI_NONE, parseUpdateUi, quickUpdateLine, type UpdateUi } from '../data/updateUi';
 import { SEASON_DEFS, SEASON_KEYS, LS_SEASON, loadSeasonState, currentSeason } from '../scene/seasonExperience';
 import { lookIdOf } from '../scene/looks';
 import { sceneInProfile } from '../scene/profiles';
@@ -114,6 +115,10 @@ export default function QuickControlsView() {
     invoke<AppSettingsSnapshot>('get_app_settings').then(s => { setGlobalOn(s.effectsEnabled); setPaused(s.effectsPaused); }).catch(() => {});
   }, []);
   useTauriEvent<EffectsStatePayload>(EFFECTS_STATE_EVENT, p => { setGlobalOn(p.enabled); setPaused(p.paused); });
+  // An update that is ready (or failed to install), from the main window via Rust (src/data/updateUi.ts).
+  const [update, setUpdate] = useState<UpdateUi>(UPDATE_UI_NONE);
+  useEffect(() => { invoke('get_update_state').then(v => setUpdate(parseUpdateUi(v))).catch(() => {}); }, []);
+  useTauriEvent<unknown>(UPDATE_STATE_EVENT, v => setUpdate(parseUpdateUi(v)));
 
   const works = useMemo(() => displays.map(d => d.work as R4), [displays]);
   const btnPx = Math.round(BTN * dpr);
@@ -294,7 +299,19 @@ export default function QuickControlsView() {
             ) : <span className="qc3-slot" aria-hidden />}
           </div>
 
-          <button className="qc3-open" onClick={openMain}><IconOpenWindow size={14} /> Open Skypaw</button>
+          {(() => {
+            const line = quickUpdateLine(update);
+            if (!line) return <button className="qc3-open" onClick={openMain}><IconOpenWindow size={14} /> Open Skypaw</button>;
+            return (
+              <div className="qc3-foot">
+                <button className="qc3-open" onClick={openMain} aria-label="Open Skypaw" title="Open Skypaw"><IconOpenWindow size={14} /></button>
+                <span className="qc3-update-line" aria-live="polite">{line.text}</span>
+                {line.button && (
+                  <button className="qc3-update" onClick={() => { emitTo('main', UPDATE_ACTION_EVENT, { type: 'go' }).catch(() => {}); }}>{line.button}</button>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </section>
     </div>

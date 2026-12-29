@@ -23,7 +23,7 @@ const cargo = read('src-tauri/Cargo.toml');
 const cargoPackage = cargo.slice(cargo.indexOf('[package]'), cargo.indexOf('\n[', cargo.indexOf('[package]') + 1));
 const cargoField = (k: string) => cargoPackage.match(new RegExp(`^${k}\\s*=\\s*"([^"]*)"`, 'm'))?.[1];
 
-const RC_VERSION = '1.3.0';
+const RC_VERSION = '1.3.1';
 
 test('product name is Skypaw, the main window title matches, and the app id is unchanged (settings carry over)', () => {
   assert.equal(conf.productName, 'Skypaw');
@@ -31,7 +31,7 @@ test('product name is Skypaw, the main window title matches, and the app id is u
   assert.equal(conf.identifier, 'com.atmos.desktop');
 });
 
-test('version 1.3.0 is numeric (MSI) and identical in tauri.conf.json, Cargo.toml, package.json, package-lock.json', () => {
+test('version 1.3.1 is numeric (MSI) and identical in tauri.conf.json, Cargo.toml, package.json, package-lock.json', () => {
   assert.equal(conf.version, RC_VERSION);
   assert.match(conf.version, /^\d+\.\d+\.\d+$/, 'MSI ProductVersion must be numeric');
   assert.equal(cargoField('version'), RC_VERSION);

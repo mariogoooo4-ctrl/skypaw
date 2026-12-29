@@ -147,9 +147,21 @@ jobs:
           workspaces: 'src-tauri -> target'
           key: universal-apple-darwin-${{ matrix.runner }}
       - run: npm ci
+      # Spotlight indexing the fresh disk image keeps it busy, and bundle_dmg.sh then fails with
+      # "hdiutil: couldn't eject ... Resource busy" (an intermittent GitHub macOS runner problem).
+      - name: Spotlight off (disk image builds)
+        run: sudo mdutil -a -i off || true
+      # The same self-signed certificate for every release, so macOS keeps Skypaw's permissions
+      # after an update (RELEASING.md "Mac signing certificate"). Writes APPLE_SIGNING_IDENTITY.
+      - name: Mac signing identity
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: bash scripts/mac_codesign_setup.sh
       # tsc and the unit tests run in the (cheaper) Windows job; `tauri build` type-checks the
       # frontend again (npm run build = tsc && vite build).
-      # With the updater key (optional secret) the bundler also writes Skypaw.app.tar.gz + .sig.
+      # With the updater key (optional secret) the bundler also writes Skypaw.app.tar.gz + .sig
+      # (universal; not published: the per-architecture halves below replace it).
       - name: Build Skypaw.app and the disk image
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -173,29 +185,46 @@ jobs:
           bundle=src-tauri/target/universal-apple-darwin/release/bundle
           lipo -info src-tauri/target/universal-apple-darwin/release/atmos
           codesign --verify --deep --strict --verbose=2 "$bundle/macos/Skypaw.app"
+          codesign -d -r- "$bundle/macos/Skypaw.app" 2>&1 | grep designated
           dmg=$(ls "$bundle"/dmg/*.dmg | head -n1)
           hdiutil verify "$dmg"
           mkdir -p out
           cp "$dmg" out/Skypaw-Mac.dmg
           shasum -a 256 out/Skypaw-Mac.dmg
-          # Updater archive of the same app + its signature (signed builds only).
-          if [ -f "$bundle/macos/Skypaw.app.tar.gz.sig" ]; then
-            cp "$bundle/macos/Skypaw.app.tar.gz" out/Skypaw-Mac.app.tar.gz
-            cp "$bundle/macos/Skypaw.app.tar.gz.sig" out/Skypaw-Mac.app.tar.gz.sig
-            tar -tzf out/Skypaw-Mac.app.tar.gz > /dev/null
-            shasum -a 256 out/Skypaw-Mac.app.tar.gz
-          else
-            echo "updater archive: no (TAURI_SIGNING_PRIVATE_KEY not set)"
+      # Updater archives: the Apple silicon and Intel halves of the SAME app as the disk image,
+      # each signed for the updater (signed builds only, i.e. when the bundler signed its own).
+      - name: Updater archives, one per architecture
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          bundle=src-tauri/target/universal-apple-darwin/release/bundle/macos
+          if [ ! -f "$bundle/Skypaw.app.tar.gz.sig" ]; then
+            echo "updater archives: no (TAURI_SIGNING_PRIVATE_KEY not set)"
+            exit 0
           fi
+          bash scripts/mac_updater_archives.sh "$bundle/Skypaw.app" out "$VERSION" src-tauri/Entitlements.plist
+          for f in out/Skypaw-Mac-arm64.app.tar.gz out/Skypaw-Mac-x64.app.tar.gz; do
+            tar -tzf "$f" > /dev/null
+            shasum -a 256 "$f"
+          done
+          ls -l "$bundle/Skypaw.app.tar.gz" out/
       - uses: actions/upload-artifact@v4
         with:
           name: skypaw-macos-${{ matrix.runner }}
           path: |
             out/Skypaw-Mac.dmg
-            out/Skypaw-Mac.app.tar.gz
-            out/Skypaw-Mac.app.tar.gz.sig
+            out/Skypaw-Mac-arm64.app.tar.gz
+            out/Skypaw-Mac-arm64.app.tar.gz.sig
+            out/Skypaw-Mac-x64.app.tar.gz
+            out/Skypaw-Mac-x64.app.tar.gz.sig
           if-no-files-found: error
           retention-days: 14
+      - name: Remove the signing keychain
+        if: always()
+        run: bash scripts/mac_codesign_setup.sh --cleanup
 
   # Windows goes public as soon as its setup is built; the Mac disk image is added by publish-mac
   # when it is ready, so a slow or missing macOS runner never holds back the Windows download.
@@ -253,9 +282,9 @@ jobs:
           if [ -z "$dmg" ]; then echo "::warning::no Mac runner finished this time; re-run the failed jobs to add the Mac disk image"; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "using $dmg"
           cp "$dmg" out/Skypaw-Mac.dmg
-          # The updater archive and signature from the SAME runner as the disk image.
+          # The updater archives and signatures from the SAME runner as the disk image.
           macdir=$(dirname "$dmg")
-          for f in Skypaw-Mac.app.tar.gz Skypaw-Mac.app.tar.gz.sig; do
+          for f in Skypaw-Mac-arm64.app.tar.gz Skypaw-Mac-arm64.app.tar.gz.sig Skypaw-Mac-x64.app.tar.gz Skypaw-Mac-x64.app.tar.gz.sig; do
             if [ -f "$macdir/$f" ]; then cp "$macdir/$f" out/; fi
           done
           for f in Skypaw-Setup.exe Skypaw-Setup.exe.sig; do

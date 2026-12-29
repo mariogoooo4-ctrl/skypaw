@@ -88,7 +88,7 @@ const availableIds = (): ReadonlySet<string> => new Set(wallpapers.map(w => w.id
 const titleOf = (id: string | null | undefined) => wallpapers.find(w => w.id === id)?.title ?? 'This picture';
 
 /** A sheet over Browse (RC8): Settings, or a wallpaper's details. */
-type SheetState = null | { kind: 'settings'; focus?: 'weather' | 'finetune' } | { kind: 'details'; id: string; newCollection?: boolean } | { kind: 'creator'; start: CreatorStart } | { kind: 'bulk'; files: File[]; skipped: number };
+type SheetState = null | { kind: 'settings'; focus?: 'weather' | 'finetune' | 'updates' } | { kind: 'details'; id: string; newCollection?: boolean } | { kind: 'creator'; start: CreatorStart } | { kind: 'bulk'; files: File[]; skipped: number };
 
 /** What Undo brings back after a look was applied (RC8). */
 interface UndoSnapshot { wallpaperId: string | null; effects: EffectsState; selection: SceneSelection; season: SeasonState }
@@ -800,7 +800,7 @@ function App() {
         </div>
       )}
       <UndoToast toast={toast} onDismiss={() => setToast(null)} />
-      <UpdateBanner />
+      <UpdateBanner held={welcome} onOpenUpdates={() => setSheet({ kind: 'settings', focus: 'updates' })} />
       <LockScreenOffer wallpaperId={sceneWallpaper} />
     </div>
   );

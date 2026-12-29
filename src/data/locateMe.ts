@@ -11,10 +11,13 @@ import { locationErrorCode, parseReverseGeocode, placeFor, roundPosition } from 
 
 interface WeatherHttp { status: number; body: string; expires: string | null }
 
-/** The rounded position from the OS (never stored or logged unrounded). */
-export async function locatePosition(): Promise<{ lat: number; lon: number }> {
+/**
+ * The rounded position from the OS (never stored or logged unrounded). `prompt: false` (the
+ * automatic refresh) never shows the macOS permission prompt; it fails with 'ask' instead.
+ */
+export async function locatePosition(prompt = true): Promise<{ lat: number; lon: number }> {
   let raw: unknown;
-  try { raw = await invoke('locate_me'); } catch (e) { throw new Error(locationErrorCode(e)); }
+  try { raw = await invoke('locate_me', { prompt }); } catch (e) { throw new Error(locationErrorCode(e)); }
   const pos = roundPosition(raw as { lat: unknown; lon: unknown });
   if (!pos) throw new Error('unavailable');
   return pos;

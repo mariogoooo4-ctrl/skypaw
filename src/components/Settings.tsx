@@ -38,7 +38,7 @@ interface SettingsProps {
   onDesktop: boolean;
   onStopDesktop: () => void;
   /** Open with the weather place editor ready (the rail's "Add weather"), or with Fine-tune open (the player bar's ⋯). */
-  focus?: 'weather' | 'finetune';
+  focus?: 'weather' | 'finetune' | 'updates';
 }
 
 const QUALITY: Array<{ id: PerfMode; label: string; hint: string }> = [
@@ -189,7 +189,7 @@ export default function Settings(p: SettingsProps) {
         <WeatherMatchSetting />
         <LockScreenSetting />
       </section>
-      <UpdatesSection />
+      <UpdatesSection focus={p.focus === 'updates'} />
 
       <details className="ft" ref={fineTune}>
         <summary>Fine-tune</summary>
