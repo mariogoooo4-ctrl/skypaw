@@ -36,6 +36,8 @@ jobs:
           set -e
           mkdir -p lab-out && cd lab-out
           echo "${{ github.sha }} ${{ job.status }}" > status.txt
+          # Nothing secret-like goes public: stop if any text file holds a long base64 run.
+          if grep -r -I -l -E '[A-Za-z0-9+/]{100,}={0,2}' . ; then echo "::error::base64-like run in the results above; not publishing"; exit 1; fi
           git init -q && git checkout -q -b r && git add -A
           git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "update lab ${{ matrix.runner }} ${{ matrix.variant }} ${{ github.sha }}"
           for i in 1 2 3; do git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" r:update-lab-results-${{ matrix.runner }}-${{ matrix.variant }}-${{ github.run_number }} && break; sleep 15; done
