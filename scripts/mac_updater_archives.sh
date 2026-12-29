@@ -10,14 +10,16 @@
 # of it. Each half is about 100 MB. The website keeps the one universal disk image.
 #
 # How: copy the app, `lipo -thin` every universal Mach-O in it to the one architecture, check the
-# code signature (thinning keeps each slice's own ad-hoc signature; if the check fails the copy is
-# signed again ad-hoc with the same hardened runtime and entitlements as tauri.macos.conf.json),
+# code signature (thinning keeps each slice's own signature; if the check fails the copy is signed
+# again with the release's identity, APPLE_SIGNING_IDENTITY from scripts/mac_codesign_setup.sh, or
+# ad-hoc without one, with the same hardened runtime and entitlements as tauri.macos.conf.json),
 # tar it the way the updater unpacks it (one top folder, Skypaw.app, no AppleDouble files), and
 # sign the archive for the updater with `tauri signer sign --app-version` (the version goes into
 # the signature's trusted comment, as `tauri build` does for its own archives).
 #
 # Usage: scripts/mac_updater_archives.sh <path/to/Skypaw.app> <out dir> <version> <entitlements.plist>
-# Env:   TAURI_SIGNING_PRIVATE_KEY (required), TAURI_SIGNING_PRIVATE_KEY_PASSWORD (optional).
+# Env:   TAURI_SIGNING_PRIVATE_KEY (required), TAURI_SIGNING_PRIVATE_KEY_PASSWORD (optional),
+#        APPLE_SIGNING_IDENTITY (optional; - or unset = ad-hoc).
 set -euo pipefail
 
 app="${1:?Skypaw.app path}"
@@ -29,6 +31,16 @@ entitlements="${4:?entitlements plist}"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 name="$(basename "$app")"
+identity="${APPLE_SIGNING_IDENTITY:--}"
+# The disk image's app and both halves must carry the same designated requirement, or macOS
+# asks for its permissions again after the update.
+# (codesign prints an implicit requirement as "# designated => ...")
+dr_of() { codesign -d -r- "$1" 2>&1 | sed -n 's/^#* *designated => //p' | head -n1; }
+app_dr="$(dr_of "$app")"
+echo "designated requirement: ${app_dr:-none}"
+if [ "$identity" != "-" ]; then
+  case "$app_dr" in *certificate*) ;; *) echo "::error::$app is not signed with the release certificate: ${app_dr:-none}"; exit 1 ;; esac
+fi
 
 for arch in arm64 x86_64; do
   case "$arch" in arm64) label=arm64 ;; x86_64) label=x64 ;; esac
@@ -56,10 +68,21 @@ for arch in arm64 x86_64; do
   [ "$(lipo -archs "$exe")" = "$arch" ] || { echo "::error::$exe is not $arch only: $(lipo -archs "$exe")"; exit 1; }
 
   if ! codesign --verify --deep --strict "$work/$name" 2>/dev/null; then
-    echo "re-signing the $arch app ad-hoc (the thinned signature did not verify)"
-    codesign --force --sign - --options runtime --entitlements "$entitlements" "$work/$name"
+    if [ "$identity" = "-" ]; then
+      echo "re-signing the $arch app ad-hoc (the thinned signature did not verify)"
+      codesign --force --sign - --options runtime --entitlements "$entitlements" "$work/$name"
+    else
+      echo "re-signing the $arch app with the release certificate (the thinned signature did not verify)"
+      codesign --force --sign "$identity" --timestamp=none --options runtime --entitlements "$entitlements" "$work/$name"
+    fi
   fi
   codesign --verify --deep --strict --verbose=2 "$work/$name"
+  if [ "$identity" != "-" ]; then
+    # What macOS checks when it keeps a permission: the new app must satisfy the old one's requirement.
+    codesign --verify --deep --strict -R="=$app_dr" "$work/$name" \
+      || { echo "::error::the $arch half does not satisfy the app's designated requirement"; exit 1; }
+    [ "$(dr_of "$work/$name")" = "$app_dr" ] || { echo "::error::the $arch half has another designated requirement: $(dr_of "$work/$name")"; exit 1; }
+  fi
 
   archive="$out/Skypaw-Mac-$label.app.tar.gz"
   rm -f "$archive" "$archive.sig"

@@ -36,6 +36,8 @@ jobs:
         env:
           ATMOS_PUBLIC_BUILD: '1'
           CI: 'true'
+          # [sign] in the commit message: sign both builds with a throwaway self-signed certificate
+          LAB_SIGN: ${{ contains(github.event.head_commit.message, '[sign]') && '1' || '0' }}
         run: |
           set -o pipefail
           mkdir -p lab-out
@@ -72,6 +74,9 @@ jobs:
         run: |
           for m in banner hook dmg translocated; do echo "== $m"; cat lab-out/$m/summary.txt 2>/dev/null; done
           [ "${{ steps.banner.outcome }}" = success ] && [ "${{ steps.hook.outcome }}" = success ] && [ "${{ steps.dmg.outcome }}" = success ] && [ "${{ steps.translocated.outcome }}" = success ]
+      - name: Remove the signing keychain
+        if: always()
+        run: '[ -f scripts/mac_codesign_setup.sh ] && bash scripts/mac_codesign_setup.sh --cleanup || true'
       - name: Publish the results to a branch
         if: always()
         env:

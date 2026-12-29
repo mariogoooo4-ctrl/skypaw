@@ -28,7 +28,7 @@ build_probe
 system_info
 : >"$SUM"
 kv mode "$MODE"; kv arch "$(uname -m)"; kv macos "$(sw_vers -productVersion)"
-kv old_version "$OLD_VERSION"; kv new_version "$NEW_VERSION"; kv archives "${ARCHIVES:-?}"
+kv old_version "$OLD_VERSION"; kv new_version "$NEW_VERSION"; kv archives "${ARCHIVES:-?}"; kv signing "${SIGN:-adhoc}"
 
 step "Gatekeeper"
 gatekeeper_on

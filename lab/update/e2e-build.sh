@@ -32,6 +32,44 @@ test -s "$KEY" && test -s "$KEY.pub"
 export TAURI_SIGNING_PRIVATE_KEY="$(cat "$KEY")"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$PW"
 
+SIGN=adhoc
+if [ "${LAB_SIGN:-0}" = 1 ]; then
+  # A THROWAWAY "Skypaw Code Signing" certificate, made here the way the real one was made
+  # (RELEASING.md), then set up by the release's own scripts/mac_codesign_setup.sh. The p12 and
+  # its password never leave this step and are not printed.
+  echo "== throwaway signing certificate"
+  OSSL="$(brew --prefix openssl@3 2>/dev/null)/bin/openssl"; [ -x "$OSSL" ] || OSSL=openssl
+  C="$RUNNER_TEMP/lab-cert"; rm -rf "$C"; mkdir -p "$C"
+  cat >"$C/req.cnf" <<'CNF'
+[req]
+distinguished_name = dn
+x509_extensions = ext
+prompt = no
+[dn]
+CN = Skypaw Code Signing
+[ext]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
+subjectKeyIdentifier = hash
+CNF
+  "$OSSL" version
+  "$OSSL" req -x509 -newkey rsa:2048 -sha256 -days 7300 -nodes -config "$C/req.cnf" -keyout "$C/key.pem" -out "$C/cert.pem" 2>/dev/null
+  P12PW="lab-$(uuidgen)"
+  "$OSSL" pkcs12 -export -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -name "Skypaw Code Signing" \
+    -inkey "$C/key.pem" -in "$C/cert.pem" -out "$C/cert.p12" -passout "pass:$P12PW"
+  "$OSSL" x509 -in "$C/cert.pem" -noout -subject -fingerprint -sha1 -ext basicConstraints,keyUsage,extendedKeyUsage >lab-out/cert.txt 2>&1 || true
+  ENVF="$RUNNER_TEMP/lab-sign.env"; : >"$ENVF"
+  APPLE_CERTIFICATE="$(base64 <"$C/cert.p12" | tr -d '\n')" APPLE_CERTIFICATE_PASSWORD="$P12PW" GITHUB_ENV="$ENVF" \
+    bash scripts/mac_codesign_setup.sh 2>&1 | tee lab-out/codesign-setup.log
+  rm -f "$C/key.pem" "$C/cert.p12"; unset P12PW
+  APPLE_SIGNING_IDENTITY="$(sed -n 's/^APPLE_SIGNING_IDENTITY=//p' "$ENVF" | tail -n1)"
+  export APPLE_SIGNING_IDENTITY
+  echo "identity: $APPLE_SIGNING_IDENTITY" | tee -a lab-out/codesign-setup.log
+  [ -n "$APPLE_SIGNING_IDENTITY" ] && [ "$APPLE_SIGNING_IDENTITY" != "-" ] || { echo "::error::no signing identity"; exit 1; }
+  SIGN=cert
+fi
+
 conf() { # version file
   python3 -I - "$1" "$(cat "$KEY.pub")" "$PORT" >"$2" <<'PY'
 import json, sys
@@ -86,10 +124,38 @@ for a in "$LAB_BUILD"/new/*.app.tar.gz; do
 done
 cp "$LAB_BUILD/new/archives.txt" lab-out/archives.txt
 
+# Signing evidence: who signed, the designated requirement (DR) of the old app, the new app and
+# each per-arch half, and whether each later signing satisfies the old app's DR (what macOS
+# checks when it keeps a permission across an update).
+dr_of() { codesign -d -r- "$1" 2>&1 | sed -n 's/^#* *designated => //p' | head -n1; }
+sig_of() { codesign -dvv "$1" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier|Signature|Timestamp|CDHash|Format|flags|CodeDirectory)' ; }
+set +e
+OLD_DR=$(dr_of "$LAB_BUILD/old/Skypaw.app")
+{
+  echo "signing=$SIGN identity=${APPLE_SIGNING_IDENTITY:--}"
+  echo "--- tauri build log lines about signing"
+  grep -h -i -E 'signing with|timestamp|codesign|identity' lab-out/build-old.log lab-out/build-new.log | sort | uniq -c | head -n 30
+  echo "--- old app (the DMG's app)"; sig_of "$LAB_BUILD/old/Skypaw.app"; echo "DR: $OLD_DR"
+  echo "--- new app"; sig_of "$B/macos/Skypaw.app"; echo "DR: $(dr_of "$B/macos/Skypaw.app")"
+  echo "DR equal (old vs new build): $([ "$OLD_DR" = "$(dr_of "$B/macos/Skypaw.app")" ] && echo yes || echo no)"
+  codesign --verify --deep --strict -R="=$OLD_DR" "$B/macos/Skypaw.app" 2>&1 && echo "new app satisfies the old app's DR: yes" || echo "new app satisfies the old app's DR: NO"
+  for a in "$LAB_BUILD"/new/*.app.tar.gz; do
+    w=$(mktemp -d); tar -xzf "$a" -C "$w"
+    echo "--- $(basename "$a")"; sig_of "$w/Skypaw.app"; echo "DR: $(dr_of "$w/Skypaw.app")"
+    codesign --verify --deep --strict --verbose=2 "$w/Skypaw.app" 2>&1 | tail -n 2
+    codesign --verify --deep --strict -R="=$OLD_DR" "$w/Skypaw.app" 2>&1 && echo "satisfies the old app's DR: yes" || echo "satisfies the old app's DR: NO"
+    spctl -a -vv -t exec "$w/Skypaw.app" 2>&1 | head -n 3
+    rm -rf "$w"
+  done
+} >lab-out/signing.txt 2>&1
+cat lab-out/signing.txt
+set -e
+
 cat >"$LAB_BUILD/versions.env" <<EOF
 OLD_VERSION=$OLD_VERSION
 NEW_VERSION=$NEW_VERSION
 PORT=$PORT
 ARCHIVES="$ARCHIVES"
+SIGN=$SIGN
 EOF
 ls -la "$LAB_BUILD"/old "$LAB_BUILD"/new

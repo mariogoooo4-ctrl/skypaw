@@ -62,3 +62,18 @@ test('mac archives: the universal check tests each slice name as a word (lipo pr
   assert.match(sh, /\*" arm64 "\*\) has_arm=1/);
   assert.match(sh, /\*" x86_64 "\*\) has_x64=1/);
 });
+
+test('mac signing: one certificate for the app and both updater halves, ad-hoc only without the secret', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const setup = readFileSync(new URL('../../scripts/mac_codesign_setup.sh', import.meta.url), 'utf8');
+  const sh = readFileSync(new URL('../../scripts/mac_updater_archives.sh', import.meta.url), 'utf8');
+  assert.ok(yml.indexOf('bash scripts/mac_codesign_setup.sh\n') < yml.indexOf('npm run tauri build -- --target universal-apple-darwin'), 'identity before the build');
+  assert.match(yml, /APPLE_CERTIFICATE: \$\{\{ secrets\.APPLE_CERTIFICATE \}\}/);
+  assert.match(yml, /if: always\(\)\n\s+run: bash scripts\/mac_codesign_setup\.sh --cleanup/);
+  assert.match(setup, /echo "APPLE_SIGNING_IDENTITY=-" >> "\$env_out"/, 'ad-hoc without the secret');
+  assert.match(setup, /echo "APPLE_SIGNING_IDENTITY=\$identity" >> "\$env_out"/);
+  assert.doesNotMatch(setup, /echo [^\n]*\$\{?APPLE_CERTIFICATE(_PASSWORD)?\b|set -x/, 'never prints the password');
+  assert.match(sh, /identity="\$\{APPLE_SIGNING_IDENTITY:--\}"/);
+  assert.match(sh, /codesign --force --sign "\$identity"/, 'halves re-signed with the same certificate');
+  assert.match(sh, /-R="=\$app_dr"/, 'each half satisfies the installed app\'s requirement');
+});
