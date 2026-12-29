@@ -137,6 +137,13 @@ try_launch() { # app label [extra env...]
   if ! kill -0 "$PID" 2>/dev/null; then
     note "process $PID exited within 8 s"; shot "launch-$LAUNCH_N-$label-exited"; dialogs "launch-$LAUNCH_N-$label"; PID=""; return 1
   fi
+  # "Verifying “Skypaw”…" (Gatekeeper hashing the ~200 MB binary) can last longer than that on Intel.
+  local v=0
+  while [ $v -lt 120 ] && dialogs "launch-$LAUNCH_N-$label-verify" && cat "$OUT"/dialog-launch-"$LAUNCH_N-$label"-verify-* 2>/dev/null | grep -q 'Verifying'; do
+    rm -f "$OUT"/dialog-launch-"$LAUNCH_N-$label"-verify-*; sleep 3; v=$((v + 3))
+  done
+  rm -f "$OUT"/dialog-launch-"$LAUNCH_N-$label"-verify-*
+  [ $v -gt 0 ] && kv "verifying_s_launch$LAUNCH_N" "$((v + 11))"
   # Gatekeeper on macOS 15 lets the process be spawned, then holds it (AMFI -423) behind the
   # "Not Opened" alert (run 2): that is a blocked launch, not a running app.
   if dialogs "launch-$LAUNCH_N-$label" && cat "$OUT"/dialog-launch-"$LAUNCH_N-$label"-* 2>/dev/null | grep -q -E 'Not Opened|could not verify|can.t be opened|damaged'; then
@@ -198,6 +205,13 @@ prep_main() { # pid
   "$AX" ax-window "$pid" Skypaw 10 30 "$w" "$h" >>"$LOG" 2>&1
   "$AX" activate "$pid" >>"$LOG" 2>&1
   sleep 1
+  # First start: the welcome (aria-modal) hides the rest of the window from Accessibility and dims
+  # the update banner behind it (run 5). Leave it as a user would: "I'll look around".
+  if "$AX" ax-find "$pid" "look around" AXButton >/dev/null 2>&1; then
+    shot onboarding-$(el)s
+    "$AX" ax-press "$pid" "look around" AXButton first >>"$LOG" 2>&1 && note "closed the welcome (I'll look around)"
+    sleep 2
+  fi
 }
 
 # The update lines the UI shows (banner, Settings > Updates), joined with |.
