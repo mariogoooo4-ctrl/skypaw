@@ -39,9 +39,22 @@ note "downloaded $(stat -f %z "$DMG") bytes in $(( $(now) - t )) s"
 quarantine_like_browser "$DMG"
 xattr -l "$DMG" >>"$LOG"
 
-mount_dmg() {
-  MNT=$(hdiutil attach -noautoopen "$DMG" 2>>"$LOG" | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -n1)
+mount_dmg() {   # as a double-click does (DiskImageMounter); hdiutil only as a fallback
+  MNT=""
+  open -g "$DMG" >>"$LOG" 2>&1 &
+  for _ in $(seq 1 90); do
+    MNT=$(ls -d /Volumes/Skypaw*/Skypaw.app 2>/dev/null | tail -n1); MNT="${MNT%/Skypaw.app}"
+    [ -n "$MNT" ] && break; sleep 1
+  done
+  if [ -z "$MNT" ]; then
+    note "double-click mount did not appear in 90 s"; shot mount-blocked; dialogs mount
+    MNT=$(hdiutil attach -noautoopen "$DMG" 2>>"$LOG" | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -n1)
+    kv mount_method hdiutil
+  else
+    kv mount_method open
+  fi
   note "mounted at '$MNT'"
+  sleep 2
   [ -d "$MNT/Skypaw.app" ] || { note "no Skypaw.app on the disk image"; ls -la "$MNT" >>"$LOG" 2>&1; exit 1; }
 }
 step "mount the disk image"

@@ -109,9 +109,18 @@ try_launch() { # app label [extra env...]
   for e in SKYPAW_LAB=1 "$@"; do envs+=(--env "$e"); done
   step "launch #$LAUNCH_N ($label): open $app"
   t=$(now)
-  open "${envs[@]}" --stdout "$OUT/app-$LAUNCH_N-$label.out" --stderr "$OUT/app-$LAUNCH_N-$label.err" "$app" >>"$LOG" 2>&1; rc=$?
-  if [ $rc -ne 0 ]; then note "open with --env/--stderr exit=$rc, trying a plain open"; open "$app" >>"$LOG" 2>&1; rc=$?; fi
-  note "open exit=$rc"
+  # `open` with --stdout/--stderr stays until the app quits, and any `open` waits while a
+  # Gatekeeper dialog is up (run 1 hung here), so it runs in the background and is never waited for.
+  open "${envs[@]}" --stdout "$OUT/app-$LAUNCH_N-$label.out" --stderr "$OUT/app-$LAUNCH_N-$label.err" "$app" >>"$LOG" 2>&1 &
+  local op=$!
+  sleep 3
+  if ! kill -0 "$op" 2>/dev/null; then
+    wait "$op"; rc=$?
+    note "open exited at once, exit=$rc"
+    if [ $rc -ne 0 ]; then note "trying a plain open"; open "$app" >>"$LOG" 2>&1 & op=$!; fi
+  else
+    note "open still running after 3 s (pid $op; normal with --stderr)"
+  fi
   PID=""
   for _ in $(seq 1 30); do PID=$(main_pid); [ -n "$PID" ] && break; sleep 1; done
   if [ -z "$PID" ]; then
