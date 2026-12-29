@@ -137,6 +137,14 @@ try_launch() { # app label [extra env...]
   if ! kill -0 "$PID" 2>/dev/null; then
     note "process $PID exited within 8 s"; shot "launch-$LAUNCH_N-$label-exited"; dialogs "launch-$LAUNCH_N-$label"; PID=""; return 1
   fi
+  # Gatekeeper on macOS 15 lets the process be spawned, then holds it (AMFI -423) behind the
+  # "Not Opened" alert (run 2): that is a blocked launch, not a running app.
+  if dialogs "launch-$LAUNCH_N-$label" && cat "$OUT"/dialog-launch-"$LAUNCH_N-$label"-* 2>/dev/null | grep -q -E 'Not Opened|could not verify|can.t be opened|damaged'; then
+    note "Gatekeeper blocked it: $(cat "$OUT"/dialog-launch-"$LAUNCH_N-$label"-* | grep -E 'AXStaticText' | tr '\n' ' ' | cut -c1-300)"
+    shot "launch-$LAUNCH_N-$label-gatekeeper"
+    kill -9 "$PID" 2>/dev/null; PID=""
+    return 1
+  fi
   "$AX" apps "$BUNDLE_ID" >>"$LOG" 2>&1
   T_LAUNCH=$t
   return 0
@@ -161,6 +169,18 @@ approve_and_launch() { # app method... (extra env in LAUNCH_ENV)
   done
   kv launch_method none
   return 1
+}
+
+# Copy the app to /Applications as dragging it there in Finder does (Finder itself does the copy, so
+# the copy counts as moved by the user and is not translocated); ditto if Finder refuses.
+finder_copy() { # src_app dest_dir
+  rm -rf "$2/$(basename "$1")"
+  if osascript -e "tell application \"Finder\" to duplicate (POSIX file \"$1\" as alias) to (POSIX file \"$2\" as alias) with replacing" >>"$LOG" 2>&1 \
+     && [ -d "$2/$(basename "$1")" ]; then
+    kv copy_method finder
+  else
+    note "Finder copy failed, ditto instead"; ditto "$1" "$2/$(basename "$1")"; kv copy_method ditto
+  fi
 }
 
 # Make the main window fit the screen (it is 1280x800; the arm64 runner's screen is 1024x768),

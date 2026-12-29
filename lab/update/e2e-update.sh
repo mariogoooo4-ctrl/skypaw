@@ -76,7 +76,7 @@ mount_dmg
 case "$MODE" in
   banner|hook)
     APP=/Applications/Skypaw.app
-    ditto "$MNT/Skypaw.app" "$APP"
+    finder_copy "$MNT/Skypaw.app" /Applications
     xattr -p com.apple.quarantine "$APP" >/dev/null 2>&1 || quarantine_tree "$APP"
     hdiutil detach "$MNT" >>"$LOG" 2>&1; MNT=""
     METHODS="asis spctl-add xattr-clear" ;;

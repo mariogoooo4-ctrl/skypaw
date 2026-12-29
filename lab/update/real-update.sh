@@ -66,9 +66,8 @@ shot 00-dmg-mounted
 LAUNCH_ENV=""
 case "$VARIANT" in
   applications|closed)
-    step "copy to /Applications (ditto keeps the quarantine, as a Finder copy does)"
-    rm -rf /Applications/Skypaw.app
-    ditto "$MNT/Skypaw.app" /Applications/Skypaw.app
+    step "copy to /Applications with Finder (as dragging it onto the Applications alias does)"
+    finder_copy "$MNT/Skypaw.app" /Applications
     xattr -p com.apple.quarantine /Applications/Skypaw.app >/dev/null 2>&1 || { note "copy is not quarantined: adding it as Finder would"; quarantine_tree /Applications/Skypaw.app; }
     hdiutil detach "$MNT" >>"$LOG" 2>&1
     APP=/Applications/Skypaw.app
