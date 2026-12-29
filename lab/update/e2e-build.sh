@@ -138,12 +138,12 @@ OLD_DR=$(dr_of "$LAB_BUILD/old/Skypaw.app")
   echo "--- old app (the DMG's app)"; sig_of "$LAB_BUILD/old/Skypaw.app"; echo "DR: $OLD_DR"
   echo "--- new app"; sig_of "$B/macos/Skypaw.app"; echo "DR: $(dr_of "$B/macos/Skypaw.app")"
   echo "DR equal (old vs new build): $([ "$OLD_DR" = "$(dr_of "$B/macos/Skypaw.app")" ] && echo yes || echo no)"
-  codesign --verify --deep --strict -R="=$OLD_DR" "$B/macos/Skypaw.app" 2>&1 && echo "new app satisfies the old app's DR: yes" || echo "new app satisfies the old app's DR: NO"
+  codesign --verify --deep --strict -R="$OLD_DR" "$B/macos/Skypaw.app" 2>&1 && echo "new app satisfies the old app's DR: yes" || echo "new app satisfies the old app's DR: NO"
   for a in "$LAB_BUILD"/new/*.app.tar.gz; do
     w=$(mktemp -d); tar -xzf "$a" -C "$w"
     echo "--- $(basename "$a")"; sig_of "$w/Skypaw.app"; echo "DR: $(dr_of "$w/Skypaw.app")"
     codesign --verify --deep --strict --verbose=2 "$w/Skypaw.app" 2>&1 | tail -n 2
-    codesign --verify --deep --strict -R="=$OLD_DR" "$w/Skypaw.app" 2>&1 && echo "satisfies the old app's DR: yes" || echo "satisfies the old app's DR: NO"
+    codesign --verify --deep --strict -R="$OLD_DR" "$w/Skypaw.app" 2>&1 && echo "satisfies the old app's DR: yes" || echo "satisfies the old app's DR: NO"
     spctl -a -vv -t exec "$w/Skypaw.app" 2>&1 | head -n 3
     rm -rf "$w"
   done
