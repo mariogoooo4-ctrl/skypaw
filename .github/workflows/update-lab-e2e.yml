@@ -1,0 +1,68 @@
+# Update lab, part 2: end-to-end update of THIS commit's code on macOS (lab/update/e2e-*.sh).
+# Builds the app twice with a throwaway updater key (old 0.0.1 -> this version), serves the new
+# one on 127.0.0.1 and lets the old one update itself: once by clicking the banner's Restart,
+# once through the lab hook (SKYPAW_LAB_UPDATE=1, skipped when the build has no hook).
+# Copied to .github/workflows/update-lab-e2e.yml on the public repo's update-lab branch; runs for
+# a push there whose commit message contains [e2e]. Results: update-lab-results-<runner>-e2e-<run>.
+name: Update lab (end to end)
+on:
+  push:
+    branches: [update-lab]
+permissions:
+  contents: write
+jobs:
+  e2e:
+    if: contains(github.event.head_commit.message, '[e2e]')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+          key: update-lab-${{ matrix.runner }}
+      - run: npm ci
+      - name: Build old and new (throwaway updater key)
+        env:
+          ATMOS_PUBLIC_BUILD: '1'
+          CI: 'true'
+        run: bash lab/update/e2e-build.sh
+      - name: Update by clicking the banner
+        id: banner
+        continue-on-error: true
+        run: |
+          mkdir -p lab-out/banner
+          OUT=$PWD/lab-out/banner bash lab/update/e2e-update.sh banner 2>&1 | tee lab-out/banner/console.log
+          exit ${PIPESTATUS[0]}
+      - name: Update through the lab hook
+        id: hook
+        continue-on-error: true
+        run: |
+          mkdir -p lab-out/hook
+          OUT=$PWD/lab-out/hook bash lab/update/e2e-update.sh hook 2>&1 | tee lab-out/hook/console.log
+          exit ${PIPESTATUS[0]}
+      - name: Verdict
+        run: |
+          cat lab-out/banner/summary.txt lab-out/hook/summary.txt 2>/dev/null
+          [ "${{ steps.banner.outcome }}" = success ] && [ "${{ steps.hook.outcome }}" = success ]
+      - name: Publish the results to a branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p lab-out && cd lab-out
+          for f in build-old.log build-new.log; do [ -f "$f" ] && { tail -c 100000 "$f" > "${f%.log}-tail.log"; rm -f "$f"; }; done
+          echo "${{ github.sha }} ${{ job.status }} banner=${{ steps.banner.outcome }} hook=${{ steps.hook.outcome }}" > status.txt
+          git init -q && git checkout -q -b r && git add -A
+          git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "update lab e2e ${{ matrix.runner }} ${{ github.sha }}"
+          for i in 1 2 3; do git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" r:update-lab-results-${{ matrix.runner }}-e2e-${{ github.run_number }} && break; sleep 15; done
