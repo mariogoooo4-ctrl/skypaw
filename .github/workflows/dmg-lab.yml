@@ -1,0 +1,64 @@
+# Disk image lab: does macOS open a disk image signed with a self-signed certificate, and one
+# whose signature was removed (release.yml "Collect Skypaw-Mac.dmg")? Throwaway certificate only.
+name: Disk image lab
+on:
+  push:
+    branches: [dmg-lab]
+permissions:
+  contents: read
+jobs:
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Throwaway certificate (made here, never uploaded)
+        run: |
+          set -euo pipefail
+          OSSL="$(brew --prefix openssl@3)/bin/openssl"
+          C="$RUNNER_TEMP/c"; mkdir -p "$C"
+          printf '[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n[dn]\nCN=Skypaw Code Signing\n[ext]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > "$C/cs.cnf"
+          "$OSSL" req -x509 -newkey rsa:2048 -sha256 -days 30 -nodes -config "$C/cs.cnf" -keyout "$C/k.pem" -out "$C/c.pem" 2>/dev/null
+          PW="$("$OSSL" rand -hex 16)"
+          "$OSSL" pkcs12 -export -inkey "$C/k.pem" -in "$C/c.pem" -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -passout "pass:$PW" -out "$C/c.p12"
+          { echo "APPLE_CERTIFICATE<<EOFX"; base64 -i "$C/c.p12"; echo "EOFX"; echo "APPLE_CERTIFICATE_PASSWORD=$PW"; } >> "$GITHUB_ENV"
+          rm -f "$C/k.pem"
+      - name: Signing identity (the release's own script)
+        run: bash scripts/mac_codesign_setup.sh
+      - name: Signed and unsigned disk images
+        run: |
+          set -euo pipefail
+          mkdir -p src/Skypaw-Test && echo hello > src/Skypaw-Test/readme.txt
+          hdiutil create -quiet -volname SkypawTest -srcfolder src/Skypaw-Test -ov -format UDZO signed.dmg
+          codesign --force --sign "$APPLE_SIGNING_IDENTITY" signed.dmg
+          codesign -dvv signed.dmg 2>&1 | grep -E 'Authority|Identifier' || true
+          cp signed.dmg unsigned.dmg
+          dmg=unsigned.dmg
+          # --- the release.yml step, as it is ---
+          if codesign -d "$dmg" 2>/dev/null; then
+            codesign --remove-signature "$dmg"
+            echo "disk image: signature removed (the app inside stays signed)"
+          fi
+          if codesign -d "$dmg" 2>/dev/null; then echo "::error::the disk image is still signed"; exit 1; fi
+          hdiutil verify "$dmg"
+          # ---
+      - name: Open both as downloaded files (quarantined), like Chrome does
+        run: |
+          set -uo pipefail
+          spctl --status || true
+          res=""
+          for f in signed unsigned; do
+            xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Chrome;" "$f.dmg"
+            echo "== $f: spctl"; spctl -a -t open --context context:primary-signature -vv "$f.dmg" 2>&1 || true
+            open "$f.dmg"; sleep 20
+            if hdiutil info | grep -q "$PWD/$f.dmg"; then m=mounted; else m=blocked; fi
+            echo "::notice title=$f disk image::$m"
+            res="$res $f=$m"
+            hdiutil info | grep -A12 "$PWD/$f.dmg" | grep -o '/dev/disk[0-9]*' | head -n1 | xargs -I{} hdiutil detach {} -force >/dev/null 2>&1 || true
+          done
+          echo "result:$res"
+          case "$res" in *"signed=blocked"*"unsigned=mounted"*) echo "::notice title=verdict::as expected: signed blocked, unsigned opens";;
+            *"unsigned=mounted"*) echo "::notice title=verdict::unsigned opens (signed also opened here)";;
+            *) echo "::error title=verdict::unsigned disk image did not open:$res"; exit 1;; esac
+      - if: always()
+        run: bash scripts/mac_codesign_setup.sh --cleanup
