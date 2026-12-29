@@ -36,7 +36,9 @@ export default function WeatherMatchSetting() {
         {where.source === 'location' && (
           <div className="st-hint wxm-where"><IconPin size={12} /> Using your location (about 1 km), checked every few hours.</div>
         )}
-        {where.error && <div className="settings-row-error" role="alert">{locationErrorText(where.error, IS_MAC)}</div>}
+        {/* 'ask' (macOS asks again after an update) is a calm hint, not an error: nothing is broken. */}
+        {where.error === 'ask' && <div className="st-hint">{locationErrorText(where.error, IS_MAC)}</div>}
+        {where.error && where.error !== 'ask' && <div className="settings-row-error" role="alert">{locationErrorText(where.error, IS_MAC)}</div>}
       </div>
       <div className="st-control">
         <Switch on={match.on} label={label} onToggle={() => setWeatherMatchOn(!match.on)} />

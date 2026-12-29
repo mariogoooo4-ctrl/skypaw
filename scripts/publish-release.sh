@@ -4,7 +4,9 @@
 # replaced, so the Mac job can add its disk image after the Windows setup is already public.
 #
 # In-app updates: when the builds were signed (TAURI_SIGNING_PRIVATE_KEY), the folder also holds
-# Skypaw-Setup.exe.sig and/or Skypaw-Mac.app.tar.gz (+ .sig). The tar.gz is attached too, and
+# Skypaw-Setup.exe.sig and/or the Mac updater archives Skypaw-Mac-arm64.app.tar.gz and
+# Skypaw-Mac-x64.app.tar.gz (+ .sig; the universal Skypaw-Mac.app.tar.gz of 1.2.0 to 1.3.0 is
+# still accepted). The archives are attached too, and
 # latest.json (scripts/updater_manifest.py) is written from the signatures, merged with the
 # release's current latest.json of the same version (the other job's platforms), and uploaded
 # last, after the files it points to. Without signatures there is no latest.json.
@@ -12,7 +14,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 files=()
-for f in Skypaw-Setup.exe Skypaw-Mac.dmg Skypaw-Mac.app.tar.gz; do
+for f in Skypaw-Setup.exe Skypaw-Mac.dmg Skypaw-Mac-arm64.app.tar.gz Skypaw-Mac-x64.app.tar.gz Skypaw-Mac.app.tar.gz; do
   if [ -f "$f" ]; then files+=("$f"); fi
 done
 if [ ${#files[@]} -eq 0 ]; then echo "::error::no downloads to publish"; exit 1; fi
@@ -20,7 +22,7 @@ sha256sum "${files[@]}" > SHA256SUMS.txt
 cat SHA256SUMS.txt
 updates=""
 if ls ./*.sig >/dev/null 2>&1; then
-  updates="From this version on, Skypaw updates itself: when a new version is ready it offers a restart (Settings → Updates). \`Skypaw-Mac.app.tar.gz\` and \`latest.json\` are for those updates; you do not need to download them."
+  updates="From this version on, Skypaw updates itself: when a new version is ready it offers a restart (Settings → Updates). The \`.app.tar.gz\` files and \`latest.json\` are for those updates; you do not need to download them."
 fi
 cat > notes.md <<NOTES
 Skypaw $VERSION. Free.

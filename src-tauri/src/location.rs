@@ -8,7 +8,12 @@
 //!
 //! The position is rounded to two decimals (about 1 km) here, before it leaves this module, and it is
 //! never logged. Errors are short codes the frontend turns into plain sentences:
-//! "denied", "off", "timeout", "unavailable", "unsupported".
+//! "denied", "off", "timeout", "unavailable", "unsupported", and on macOS "ask".
+//!
+//! `prompt: false` (the automatic refresh at start-up and every few hours) never shows the system
+//! prompt: when macOS has no answer for Skypaw yet it fails with "ask" instead. That is the state
+//! after an update of the ad-hoc signed app (macOS ties the permission to the exact build), so the
+//! prompt then waits for the user's own click on "Use my location" and the last place is kept.
 
 use serde::Serialize;
 
@@ -31,6 +36,9 @@ pub enum LocationError {
     Unavailable,
     /// This system has no location service Skypaw can use.
     Unsupported,
+    /// macOS has no answer for Skypaw yet and the caller asked not to show the system prompt.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    NotAsked,
 }
 
 impl LocationError {
@@ -41,6 +49,7 @@ impl LocationError {
             LocationError::Timeout => "timeout",
             LocationError::Unavailable => "unavailable",
             LocationError::Unsupported => "unsupported",
+            LocationError::NotAsked => "ask",
         }
     }
 }
@@ -112,7 +121,7 @@ pub fn mac_status(status: i32, services_enabled: bool) -> Result<MacAuth, Locati
 }
 
 #[cfg(target_os = "windows")]
-fn locate_os() -> Result<(f64, f64), LocationError> {
+fn locate_os(_prompt: bool) -> Result<(f64, f64), LocationError> {
     use windows::Devices::Geolocation::{Geolocator, PositionAccuracy};
     use windows::Foundation::TimeSpan;
 
@@ -132,19 +141,19 @@ fn locate_os() -> Result<(f64, f64), LocationError> {
 }
 
 #[cfg(target_os = "macos")]
-fn locate_os() -> Result<(f64, f64), LocationError> {
+fn locate_os(prompt: bool) -> Result<(f64, f64), LocationError> {
     use objc2::rc::Retained;
     use objc2_core_location::{kCLLocationAccuracyKilometer, CLLocationManager};
     use std::cell::{Cell, RefCell};
     use std::time::{Duration, Instant};
 
-    enum Poll { Wait, Done(f64, f64), Fail(LocationError) }
+    enum Poll { Wait, Ask, Done(f64, f64), Fail(LocationError) }
     thread_local! {
         // The manager lives on the main thread (its run loop delivers the authorization and the fixes).
         static MANAGER: RefCell<Option<Retained<CLLocationManager>>> = const { RefCell::new(None) };
         static ASKED: Cell<bool> = const { Cell::new(false) };
     }
-    fn on_main(stop: bool) -> Poll {
+    fn on_main(stop: bool, prompt: bool) -> Poll {
         dispatch2::run_on_main(move |_mtm| MANAGER.with(|cell| {
             let mut slot = cell.borrow_mut();
             // SAFETY: plain CoreLocation calls on the main thread with a manager created there.
@@ -157,6 +166,7 @@ fn locate_os() -> Result<(f64, f64), LocationError> {
                 if stop { mgr.stopUpdatingLocation(); return Poll::Wait; }
                 match mac_status(mgr.authorizationStatus().0, CLLocationManager::locationServicesEnabled_class()) {
                     Err(e) => Poll::Fail(e),
+                    Ok(MacAuth::Ask) if !prompt => Poll::Ask,
                     Ok(MacAuth::Ask) => {
                         if !ASKED.with(|a| a.replace(true)) { mgr.requestWhenInUseAuthorization(); }
                         Poll::Wait
@@ -176,29 +186,36 @@ fn locate_os() -> Result<(f64, f64), LocationError> {
         }))
     }
     // 60 s: time for the user to answer the system prompt the first time, then for a fix.
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(60);
     let result = loop {
-        match on_main(false) {
+        match on_main(false, prompt) {
             Poll::Done(lat, lon) => break Ok((lat, lon)),
             Poll::Fail(e) => break Err(e),
+            // Without the prompt: a new manager may report "not determined" for a moment before
+            // locationd answers, so give it two seconds before saying macOS has to ask.
+            Poll::Ask if started.elapsed() >= Duration::from_secs(2) => break Err(LocationError::NotAsked),
             Poll::Wait if Instant::now() >= deadline => break Err(LocationError::Timeout),
-            Poll::Wait => std::thread::sleep(Duration::from_millis(300)),
+            Poll::Wait | Poll::Ask => std::thread::sleep(Duration::from_millis(300)),
         }
     };
-    let _ = on_main(true);
+    let _ = on_main(true, prompt);
     result
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn locate_os() -> Result<(f64, f64), LocationError> { Err(LocationError::Unsupported) }
+fn locate_os(_prompt: bool) -> Result<(f64, f64), LocationError> { Err(LocationError::Unsupported) }
 
 /// Ask the OS for the current position, rounded to about 1 km. Called only after the user chose
 /// "Use my location" (the frontend keeps that consent). Errors are the short codes above.
+/// `prompt` (default true): false for the automatic refresh, which must not show the macOS prompt
+/// (see the module comment); ignored on Windows.
 #[tauri::command]
-pub async fn locate_me() -> Result<RoundedPosition, String> {
+pub async fn locate_me(prompt: Option<bool>) -> Result<RoundedPosition, String> {
+    let prompt = prompt.unwrap_or(true);
     let (tx, rx) = std::sync::mpsc::channel();
     // Own thread: WinRT `.get()` and the CoreLocation poll block; a stuck OS call cannot hold a runtime worker.
-    std::thread::spawn(move || { let _ = tx.send(locate_os()); });
+    std::thread::spawn(move || { let _ = tx.send(locate_os(prompt)); });
     let r = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(75)))
         .await
         .map_err(|e| e.to_string())?;
@@ -254,9 +271,9 @@ mod tests {
 
     #[test]
     fn error_codes_are_the_ones_the_frontend_knows() {
-        let all = [LocationError::Denied, LocationError::Off, LocationError::Timeout, LocationError::Unavailable, LocationError::Unsupported];
+        let all = [LocationError::Denied, LocationError::Off, LocationError::Timeout, LocationError::Unavailable, LocationError::Unsupported, LocationError::NotAsked];
         let codes: Vec<_> = all.iter().map(|e| e.code()).collect();
-        assert_eq!(codes, ["denied", "off", "timeout", "unavailable", "unsupported"]);
+        assert_eq!(codes, ["denied", "off", "timeout", "unavailable", "unsupported", "ask"]);
     }
 }
 
@@ -267,7 +284,7 @@ mod live {
     #[test]
     #[ignore]
     fn location_live_rounded_position() {
-        match super::locate_os() {
+        match super::locate_os(true) {
             Ok((lat, lon)) => { let p = super::rounded(lat, lon).unwrap(); println!("LIVE rounded {:?}", p); }
             Err(e) => println!("LIVE location error: {}", e.code()),
         }

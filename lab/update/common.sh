@@ -78,8 +78,8 @@ quarantine_tree() { find "$1" -exec xattr -w com.apple.quarantine "0083;$(printf
 
 # Texts of every system dialog that may be up (Gatekeeper, admin password, TCC, notifications).
 dialogs() { # label
-  local any=0 p
-  for name in CoreServicesUIAgent SecurityAgent UserNotificationCenter NotificationCenter universalAccessAuthWarn "System Settings" osascript; do
+  local any=0 p name
+  for name in CoreServicesUIAgent SecurityAgent UserNotificationCenter NotificationCenter universalAccessAuthWarn CoreLocationAgent "System Settings" osascript $(dialog_owners); do
     for p in $(pgrep -x "$name"); do
       "$AX" ax-texts "$p" 600 >"$OUT/dialog-$1-$name-$p.txt" 2>&1
       if [ "$(grep -vc axTrusted "$OUT/dialog-$1-$name-$p.txt")" -gt 0 ]; then
@@ -90,6 +90,12 @@ dialogs() { # label
     done
   done
   return $((1 - any))
+}
+# Owners of on-screen windows other than the usual furniture (a prompt from an unexpected process).
+dialog_owners() {
+  "$AX" windows 2>/dev/null | sed -E 's/^\{"owner":"([^"]*)".*/\1/' | sort -u \
+    | grep -v -x -E 'Skypaw|Dock|Finder|Window Server|SystemUIServer|Control Center|Spotlight|Wallpaper|TextInputMenuAgent|Notification Center|NotificationCenter|CoreServicesUIAgent|SecurityAgent|UserNotificationCenter|universalAccessAuthWarn|CoreLocationAgent|System Settings|osascript|Terminal|Menubar|Screenshot|loginwindow' \
+    | tr ' ' '.' | head -n 8
 }
 dismiss_dialogs() {
   local p b
@@ -177,7 +183,7 @@ prep_main() { # pid
 # The update lines the UI shows (banner, Settings > Updates), joined with |.
 update_texts() { # pid
   "$AX" ax-texts "$1" 5000 2>/dev/null \
-    | grep -E 'You have Skypaw|Checking for updates|Downloading Skypaw|is ready|up to date|Restarting|[Cc]ould not|No update|The update|Install the new|Restart to update' \
+    | grep -E 'You have Skypaw|Checking for updates|Downloading Skypaw|is ready|up to date|Restarting|[Cc]ould not|No update|The update|Install the new|Restart to update|Move Skypaw|is available|wasn.t installed|Try again' \
     | sed -E 's/^[A-Za-z]+: //' | sort -u | tr '\n' '|' | sed 's/|$//'
 }
 
@@ -187,7 +193,7 @@ open_settings() { # pid
 }
 
 # Poll the UI until the banner says "ready" (0), an error shows (2), the app is up to date (4),
-# the process is gone (3) or time runs out (1). Status changes go to update-status.txt.
+# the process is gone (3), it asks to be moved to Applications (5) or time runs out (1). Status changes go to update-status.txt.
 watch_until_ready() { # pid timeout_s
   local pid="$1" until=$(( $(now) + $2 )) last="" s n=0
   while [ "$(now)" -lt "$until" ]; do
@@ -197,7 +203,8 @@ watch_until_ready() { # pid timeout_s
     n=$((n + 1)); [ $((n % 12)) -eq 0 ] && shot "waiting-$(el)s"
     case "$s" in
       *"is ready"*) T_READY=$(now); return 0 ;;
-      *"could not"*|*"Could not"*|*"No update"*|*"The update"*) UPDATE_ERROR="$s"; return 2 ;;
+      *"Move Skypaw"*|*"is available"*) T_READY=$(now); return 5 ;;
+      *"could not"*|*"Could not"*|*"No update"*|*"The update"*|*"t installed"*) UPDATE_ERROR="$s"; return 2 ;;
       *"up to date"*) return 4 ;;
     esac
     sleep 5
@@ -283,4 +290,42 @@ except Exception as e:
 PY
     done
   } >"$OUT/app-data.txt" 2>&1
+}
+
+# Location Services permission (locationd's clients.plist) for Skypaw: Authorized + the code requirement
+# it was granted to (for an ad-hoc signed app that requirement is the exact build's cdhash).
+location_state() { # label
+  sudo cat /var/db/locationd/clients.plist 2>/dev/null | python3 -I -c '
+import plistlib, sys
+try:
+    d = plistlib.loads(sys.stdin.buffer.read())
+except Exception as e:
+    print("unreadable:", e); sys.exit()
+hits = [(k, v) for k, v in d.items() if "atmos" in k.lower() or "skypaw" in k.lower() or (isinstance(v, dict) and "atmos" in str(v.get("BundleId", "")).lower())]
+print("entries:", len(hits))
+for k, v in hits:
+    v = v if isinstance(v, dict) else {}
+    print(k, {x: (str(v.get(x))[:160]) for x in ("Authorized", "BundleId", "BundlePath", "Executable", "Requirement", "Registered", "Hide") if x in v})
+' >"$OUT/location-$1.txt" 2>&1
+  note "location $1: $(tr '\n' ' ' <"$OUT/location-$1.txt" | cut -c1-400)"
+}
+location_services_on() {
+  sudo -u _locationd defaults -currentHost write com.apple.locationd LocationServicesEnabled -int 1 >>"$LOG" 2>&1
+  sudo killall locationd >>"$LOG" 2>&1; sleep 3
+  note "LocationServicesEnabled=$(sudo -u _locationd defaults -currentHost read com.apple.locationd LocationServicesEnabled 2>&1)"
+}
+# Press "Use my location" (Settings > Weather) and answer the system prompt with Allow.
+grant_location() { # pid label [allow|deny|none]
+  local pid="$1" label="$2" answer="${3:-allow}" p b
+  "$AX" ax-press "$pid" "Use my location" AXButton first >>"$LOG" 2>&1 || { note "no 'Use my location' button"; return 1; }
+  sleep 4; shot "location-$label-prompt"; dialogs "location-$label"
+  [ "$answer" = none ] && return 0
+  for p in $(pgrep -x CoreLocationAgent) $(pgrep -x UserNotificationCenter) $(for n in $(dialog_owners); do pgrep -x "$n"; done); do
+    for b in "=Allow While Using App" "=Allow While Using the App" "=Allow Once" "=Allow" "=OK"; do
+      [ "$answer" = deny ] && b="=Don’t Allow"
+      "$AX" ax-press "$p" "$b" AXButton first >>"$LOG" 2>&1 && { note "location prompt: pressed ${b#=} in pid $p"; sleep 6; return 0; }
+    done
+  done
+  note "no location prompt to answer"
+  return 1
 }

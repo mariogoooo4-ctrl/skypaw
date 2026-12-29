@@ -13,6 +13,8 @@ import updater_manifest as um  # noqa: E402
 REPO, TAG, VER = "owner/skypaw", "v1.0.3", "1.0.3"
 WIN_URL = "https://github.com/owner/skypaw/releases/download/v1.0.3/Skypaw-Setup.exe"
 MAC_URL = "https://github.com/owner/skypaw/releases/download/v1.0.3/Skypaw-Mac.app.tar.gz"
+ARM_URL = "https://github.com/owner/skypaw/releases/download/v1.0.3/Skypaw-Mac-arm64.app.tar.gz"
+X64_URL = "https://github.com/owner/skypaw/releases/download/v1.0.3/Skypaw-Mac-x64.app.tar.gz"
 
 
 def write(folder: Path, name: str, text: str = "x") -> None:
@@ -30,6 +32,28 @@ class BuildManifest(unittest.TestCase):
             "darwin-x86_64": {"signature": "MSIG", "url": MAC_URL},
             "windows-x86_64": {"signature": "WSIG", "url": WIN_URL},
         })
+
+    def test_each_mac_gets_its_own_half(self):
+        m = um.build_manifest(VER, TAG, REPO, {"Skypaw-Setup.exe": "WSIG", "Skypaw-Mac-arm64.app.tar.gz": "ASIG", "Skypaw-Mac-x64.app.tar.gz": "XSIG"})
+        self.assertEqual(m["platforms"], {
+            "darwin-aarch64": {"signature": "ASIG", "url": ARM_URL},
+            "darwin-x86_64": {"signature": "XSIG", "url": X64_URL},
+            "windows-x86_64": {"signature": "WSIG", "url": WIN_URL},
+        })
+
+    def test_per_architecture_archive_wins_over_universal(self):
+        sigs = {"Skypaw-Mac.app.tar.gz": "USIG", "Skypaw-Mac-arm64.app.tar.gz": "ASIG"}
+        m = um.build_manifest(VER, TAG, REPO, sigs)
+        self.assertEqual(m["platforms"]["darwin-aarch64"], {"signature": "ASIG", "url": ARM_URL})
+        # no Intel half in the folder: the universal archive still serves Intel Macs
+        self.assertEqual(m["platforms"]["darwin-x86_64"], {"signature": "USIG", "url": MAC_URL})
+
+    def test_per_architecture_replaces_universal_entries_of_same_version(self):
+        old = um.build_manifest(VER, TAG, REPO, {"Skypaw-Setup.exe": "WSIG", "Skypaw-Mac.app.tar.gz": "USIG"})
+        new = um.build_manifest(VER, TAG, REPO, {"Skypaw-Mac-arm64.app.tar.gz": "ASIG", "Skypaw-Mac-x64.app.tar.gz": "XSIG"}, existing=old)
+        self.assertEqual(new["platforms"]["darwin-aarch64"]["url"], ARM_URL)
+        self.assertEqual(new["platforms"]["darwin-x86_64"]["url"], X64_URL)
+        self.assertEqual(new["platforms"]["windows-x86_64"]["signature"], "WSIG")
 
     def test_no_signatures_means_no_manifest(self):
         self.assertIsNone(um.build_manifest(VER, TAG, REPO, {}))
@@ -75,6 +99,20 @@ class Cli(unittest.TestCase):
             m = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(m["platforms"]["windows-x86_64"], {"signature": "WSIG", "url": WIN_URL})
             self.assertEqual(m["platforms"]["darwin-x86_64"], {"signature": "MSIG", "url": MAC_URL})
+
+    def test_folder_with_per_architecture_archives(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)
+            write(p, "Skypaw-Mac-arm64.app.tar.gz"); write(p, "Skypaw-Mac-arm64.app.tar.gz.sig", "ASIG\n")
+            write(p, "Skypaw-Mac-x64.app.tar.gz"); write(p, "Skypaw-Mac-x64.app.tar.gz.sig", "XSIG\n")
+            write(p, "Skypaw-Mac.dmg")
+            out = p / "latest.json"
+            self.assertEqual(um.main(["--version", VER, "--tag", TAG, "--repo", REPO, "--dir", d, "--out", str(out)]), 0)
+            m = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(m["platforms"], {
+                "darwin-aarch64": {"signature": "ASIG", "url": ARM_URL},
+                "darwin-x86_64": {"signature": "XSIG", "url": X64_URL},
+            })
 
     def test_sig_without_its_file_and_unsigned_build(self):
         with tempfile.TemporaryDirectory() as d:

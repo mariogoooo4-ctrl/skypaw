@@ -166,7 +166,9 @@ export function useWeatherMatch(effects: EffectsState, profile: SceneProfile, se
       persistLocationPrefs({ ...prefs, locatedAt: Date.now() });   // one attempt per period, also when it fails
       let lastError: ReturnType<typeof locationErrorCode> | null = null;
       try {
-        const pos = await locatePosition();
+        // Never the macOS prompt from here: after an update of the ad-hoc signed app macOS may
+        // ask again, and that waits for the user's own "Use my location" (the last place stays).
+        const pos = await locatePosition(false);
         const cfg = readWeather().config;
         // The user picked a place by hand meanwhile: keep it.
         if (!disposed && cfg && cfg.source === 'location' && !samePosition(pos, cfg.place)) saveLocatedPlace(placeFor(pos, await nameOf(pos)), cfg.units);

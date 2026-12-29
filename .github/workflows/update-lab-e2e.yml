@@ -1,7 +1,8 @@
 # Update lab, part 2: end-to-end update of THIS commit's code on macOS (lab/update/e2e-*.sh).
-# Builds the app twice with a throwaway updater key (old 0.0.1 -> this version), serves the new
+# Builds the app twice (universal) with a throwaway updater key (old 0.0.1 -> this version), serves the new
 # one on 127.0.0.1 and lets the old one update itself: once by clicking the banner's Restart,
-# once through the lab hook (SKYPAW_LAB_UPDATE=1, skipped when the build has no hook).
+# once through the lab hook (SKYPAW_LAB_UPDATE=1, skipped when the build has no hook); then run
+# from the disk image and translocated from Downloads, where it must ask to be moved instead.
 # Copied to .github/workflows/update-lab-e2e.yml on the public repo's update-lab branch; runs for
 # a push there whose commit message contains [e2e]. Results: update-lab-results-<runner>-e2e-<run>.
 name: Update lab (end to end)
@@ -18,7 +19,7 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 80
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,10 +51,24 @@ jobs:
           mkdir -p lab-out/hook
           OUT=$PWD/lab-out/hook bash lab/update/e2e-update.sh hook 2>&1 | tee lab-out/hook/console.log
           exit ${PIPESTATUS[0]}
+      - name: Run from the disk image (expects move to Applications)
+        id: dmg
+        continue-on-error: true
+        run: |
+          mkdir -p lab-out/dmg
+          OUT=$PWD/lab-out/dmg bash lab/update/e2e-update.sh dmg 2>&1 | tee lab-out/dmg/console.log
+          exit ${PIPESTATUS[0]}
+      - name: Run translocated from Downloads (expects move to Applications)
+        id: translocated
+        continue-on-error: true
+        run: |
+          mkdir -p lab-out/translocated
+          OUT=$PWD/lab-out/translocated bash lab/update/e2e-update.sh translocated 2>&1 | tee lab-out/translocated/console.log
+          exit ${PIPESTATUS[0]}
       - name: Verdict
         run: |
-          cat lab-out/banner/summary.txt lab-out/hook/summary.txt 2>/dev/null
-          [ "${{ steps.banner.outcome }}" = success ] && [ "${{ steps.hook.outcome }}" = success ]
+          for m in banner hook dmg translocated; do echo "== $m"; cat lab-out/$m/summary.txt 2>/dev/null; done
+          [ "${{ steps.banner.outcome }}" = success ] && [ "${{ steps.hook.outcome }}" = success ] && [ "${{ steps.dmg.outcome }}" = success ] && [ "${{ steps.translocated.outcome }}" = success ]
       - name: Publish the results to a branch
         if: always()
         env:
@@ -62,7 +77,7 @@ jobs:
           set -e
           mkdir -p lab-out && cd lab-out
           for f in build-old.log build-new.log; do [ -f "$f" ] && { tail -c 100000 "$f" > "${f%.log}-tail.log"; rm -f "$f"; }; done
-          echo "${{ github.sha }} ${{ job.status }} banner=${{ steps.banner.outcome }} hook=${{ steps.hook.outcome }}" > status.txt
+          echo "${{ github.sha }} ${{ job.status }} banner=${{ steps.banner.outcome }} hook=${{ steps.hook.outcome }} dmg=${{ steps.dmg.outcome }} translocated=${{ steps.translocated.outcome }}" > status.txt
           git init -q && git checkout -q -b r && git add -A
           git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "update lab e2e ${{ matrix.runner }} ${{ github.sha }}"
           for i in 1 2 3; do git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" r:update-lab-results-${{ matrix.runner }}-e2e-${{ github.run_number }} && break; sleep 15; done

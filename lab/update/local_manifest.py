@@ -24,7 +24,9 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     folder = Path(a.dir)
-    sigs = {asset: sig for asset in sorted(set(um.PLATFORM_ASSETS.values())) if (sig := um.read_signature(folder, asset))}
+    # 1.3.0: one asset per platform; from d456c31: tuples (per-arch first, universal as fallback).
+    assets = getattr(um, "ALL_ASSETS", None) or sorted({a for v in um.PLATFORM_ASSETS.values() for a in ((v,) if isinstance(v, str) else v)})
+    sigs = {asset: sig for asset in assets if (sig := um.read_signature(folder, asset))}
     manifest = um.build_manifest(a.version, f"v{a.version}", "lab/local", sigs)
     if manifest is None:
         print("no signed updater archive in", folder)

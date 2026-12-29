@@ -6,8 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  CHECK_INTERVAL_MS, FIRST_CHECK_DELAY_MS, LS_UPDATES, UPDATE_PREFS_DEFAULT, compareVersions, describeUpdateError,
-  loadUpdatePrefs, nextCheckDelay, parseUpdatePrefs, progressPercent, saveUpdatePrefs,
+  CHECK_INTERVAL_MS, FIRST_CHECK_DELAY_MS, LS_UPDATES, MOVE_CARD_TEXT, UPDATE_PREFS_DEFAULT, compareVersions, describeUpdateError,
+  loadUpdatePrefs, moveNeeded, nextCheckDelay, parseUpdatePrefs, progressPercent, saveUpdatePrefs, showMoveCard, updaterTarget,
+  type InstallLocation,
 } from './updates.ts';
 
 function memory() {
@@ -103,6 +104,68 @@ test('updates: errors become one short, calm line', () => {
     assert.ok(m.length <= 90, m);
     assert.ok(/\.$/.test(m), m);
   }
+});
+
+test('updates: macOS install errors say what happened and what to do', () => {
+  const mac = { mac: true, stage: 'install' as const };
+  // A disk image or a translocated copy: read-only, or no temp dir on the app's volume.
+  assert.match(describeUpdateError('Read-only file system (os error 30)', mac), /Move it to Applications/);
+  assert.match(describeUpdateError('temp directory is not on the same mount point as the app', mac), /Move it to Applications/);
+  assert.match(describeUpdateError('Read-only file system (os error 30)'), /where it is installed/);
+  // Permission: App Management, or the administrator prompt was refused.
+  assert.match(describeUpdateError('Operation not permitted (os error 1)', mac), /App Management/);
+  assert.match(describeUpdateError('Permission denied (os error 13)', mac), /App Management/);
+  assert.match(describeUpdateError('Failed to move the new app into place', mac), /didn’t let Skypaw replace itself/);
+  assert.match(describeUpdateError('execution error: User canceled. (-128)', mac), /administrator’s password/);
+  // Signature / signed version.
+  assert.match(describeUpdateError('The update was signed for version 1.3.0 but the update endpoint announced version 1.4.0.', mac), /could not be verified/);
+  assert.match(describeUpdateError('The update signature does not specify the version it was signed for', mac), /could not be verified/);
+  // Network and timeouts.
+  assert.match(describeUpdateError('error sending request for url (https://objects.githubusercontent.com/…): operation timed out', mac), /took too long/);
+  assert.match(describeUpdateError('error decoding response body', { mac: true, stage: 'download' }), /Check your connection/);
+  // Disk full (macOS and Windows codes).
+  assert.match(describeUpdateError('No space left on device (os error 28)', mac), /free disk space/);
+  assert.match(describeUpdateError('There is not enough space on the disk. (os error 112)'), /free disk space/);
+  // The previous app could not be put back.
+  assert.match(describeUpdateError('failed to install the update and to restore the previous app, which was left at /Applications/Skypaw (previous version).app', mac), /website/);
+  assert.match(describeUpdateError('binary for the current target not found in the archive', mac), /damaged/);
+  // Unknown: the fallback names the step.
+  assert.match(describeUpdateError('???', mac), /could not be installed/);
+  assert.match(describeUpdateError('???', { stage: 'download' }), /download stopped/);
+  assert.match(describeUpdateError('???'), /Could not check/);
+  // Windows wording is unchanged.
+  assert.match(describeUpdateError('Access is denied. (os error 5)'), /could not be installed here/);
+});
+
+test('updates: macOS install location decides whether to download', () => {
+  const base: InstallLocation = { supported: true, bundlePath: '/Applications/Skypaw.app', readOnly: false, translocated: false, diskImage: false, inApplications: true, writable: true, rosetta: false };
+  assert.equal(moveNeeded(base), null);
+  assert.equal(moveNeeded({ ...base, inApplications: false }), null, 'elsewhere but writable still updates');
+  assert.equal(moveNeeded({ ...base, writable: false }), null, 'not writable: macOS asks for a password');
+  assert.equal(moveNeeded({ ...base, readOnly: true, diskImage: true }), 'diskImage');
+  assert.equal(moveNeeded({ ...base, readOnly: true, translocated: true }), 'translocated');
+  assert.equal(moveNeeded({ ...base, readOnly: true }), 'readOnly');
+  assert.equal(moveNeeded({ supported: false, readOnly: true, translocated: true }), null, 'Windows: never');
+  assert.equal(moveNeeded(null), null);
+  assert.equal(moveNeeded(undefined), null);
+  assert.equal(updaterTarget(base), undefined);
+  assert.equal(updaterTarget({ ...base, rosetta: true }), 'darwin-aarch64');
+  assert.equal(updaterTarget({ supported: false, rosetta: true }), undefined);
+  assert.equal(updaterTarget(null), undefined);
+  assert.match(MOVE_CARD_TEXT, /Applications folder/);
+});
+
+test('updates: the move card shows once per version and its closing is saved', () => {
+  const s = memory();
+  const prefs = loadUpdatePrefs(s);
+  assert.equal(showMoveCard(prefs, '1.4.0'), true);
+  const closed = { ...prefs, moveCardClosedFor: '1.4.0' };
+  saveUpdatePrefs(closed, s);
+  const back = loadUpdatePrefs(s);
+  assert.equal(back.moveCardClosedFor, '1.4.0');
+  assert.equal(showMoveCard(back, '1.4.0'), false);
+  assert.equal(showMoveCard(back, '1.4.1'), true);
+  assert.equal(parseUpdatePrefs('{"autoCheck":true,"lastCheckAt":1,"moveCardClosedFor":7}').moveCardClosedFor, undefined);
 });
 
 test('updates config: signed GitHub endpoint, passive per-user Windows install, main window only', () => {

@@ -426,7 +426,8 @@ pub static DESKTOP_WALLPAPER: Mutex<Option<String>> = Mutex::new(None);
 // ── Lab diagnostics (lab/mac, run on a GitHub macOS runner) ──────────────────
 // Off unless the SKYPAW_LAB environment variable is set: then the readings below go to stderr,
 // and SKYPAW_LAB_ACTIONS (a JSON array of Quick Controls actions) is sent to the main window,
-// so the lab can turn snow on without clicking through the UI.
+// so the lab can turn snow on without clicking through the UI. SKYPAW_LAB_UPDATE makes the
+// main window install an available update without a click (lab/update).
 
 pub fn lab() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -458,6 +459,14 @@ pub fn lab_start(app: tauri::AppHandle) {
             // As the main window's close button does (it hides the window, Skypaw keeps running).
             if let Some(w) = app.get_webview_window("main") { let _ = w.hide(); eprintln!("[lab] main window hidden"); }
         }
-        loop { lab_dump("tick"); std::thread::sleep(Duration::from_secs(20)); }
+        // SKYPAW_LAB_UPDATE (lab/update): the main window checks for an update now and restarts
+        // into it once it is downloaded (src/dev/labUpdate.ts). Sent on every tick in case the
+        // page was not listening yet; the page acts on the first one only.
+        let lab_update = std::env::var_os("SKYPAW_LAB_UPDATE").is_some();
+        loop {
+            if lab_update { let _ = app.emit_to("main", "atmos://lab-update", ()); }
+            lab_dump("tick");
+            std::thread::sleep(Duration::from_secs(20));
+        }
     });
 }

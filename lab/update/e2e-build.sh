@@ -5,9 +5,12 @@
 #   old  version OLD_VERSION (default 0.0.1), Skypaw.app + .dmg. Its updater endpoint is
 #        http://127.0.0.1:PORT/latest.json and its pubkey the throwaway public key
 #        (plugins.updater via --config; dangerousInsecureTransportProtocol for plain http).
-#   new  the commit's own version, Skypaw.app.tar.gz + .sig (createUpdaterArtifacts).
+#   new  the commit's own version, packaged for the updater the way the release does it: with
+#        scripts/mac_updater_archives.sh (per-arch Skypaw-Mac-arm64/-x64.app.tar.gz + .sig cut
+#        from the universal app) when the commit has it, else the bundler's universal archive.
+# Both are universal (--target universal-apple-darwin), as the published app is.
 #
-# Output: $LAB_BUILD/old/{Skypaw.app,Skypaw-Mac.dmg}, $LAB_BUILD/new/{Skypaw-Mac.app.tar.gz,.sig},
+# Output: $LAB_BUILD/old/{Skypaw.app,Skypaw-Mac.dmg}, $LAB_BUILD/new/{*.app.tar.gz,.sig},
 # $LAB_BUILD/versions.env. The key pair stays in $RUNNER_TEMP and dies with the runner.
 set -euo pipefail
 LAB_BUILD="${LAB_BUILD:-$RUNNER_TEMP/lab-build}"
@@ -15,14 +18,15 @@ PORT="${PORT:-8765}"
 OLD_VERSION="${OLD_VERSION:-0.0.1}"
 NEW_VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
 KEY="$RUNNER_TEMP/lab-updater.key"
-B=src-tauri/target/release/bundle
+B=src-tauri/target/universal-apple-darwin/release/bundle
+rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 mkdir -p "$LAB_BUILD/old" "$LAB_BUILD/new" lab-out
 
 echo "== throwaway updater key (no password)"
 rm -f "$KEY" "$KEY.pub"
 npx tauri signer generate --ci -w "$KEY" -f >/dev/null
 test -s "$KEY" && test -s "$KEY.pub"
-export TAURI_SIGNING_PRIVATE_KEY="$KEY"
+export TAURI_SIGNING_PRIVATE_KEY="$(cat "$KEY")"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
 
 conf() { # version file
@@ -47,7 +51,7 @@ echo "== old build $OLD_VERSION"
 cp package.json "$RUNNER_TEMP/package.json.orig"
 npm pkg set version="$OLD_VERSION"          # the version Settings shows (__APP_VERSION__)
 t=$(date +%s)
-npx tauri build --bundles app,dmg --config "$RUNNER_TEMP/lab-old.conf.json" 2>&1 | tee lab-out/build-old.log | tail -n 25
+npx tauri build --target universal-apple-darwin --bundles app,dmg --config "$RUNNER_TEMP/lab-old.conf.json" 2>&1 | tee lab-out/build-old.log | tail -n 25
 echo "old build: $(( $(date +%s) - t )) s"
 cp "$RUNNER_TEMP/package.json.orig" package.json
 ditto "$B/macos/Skypaw.app" "$LAB_BUILD/old/Skypaw.app"
@@ -56,15 +60,32 @@ rm -rf "$B"
 
 echo "== new build $NEW_VERSION"
 t=$(date +%s)
-npx tauri build --bundles app --config "$RUNNER_TEMP/lab-new.conf.json" 2>&1 | tee lab-out/build-new.log | tail -n 25
+npx tauri build --target universal-apple-darwin --bundles app --config "$RUNNER_TEMP/lab-new.conf.json" 2>&1 | tee lab-out/build-new.log | tail -n 25
 echo "new build: $(( $(date +%s) - t )) s"
-cp "$B/macos/Skypaw.app.tar.gz" "$LAB_BUILD/new/Skypaw-Mac.app.tar.gz"
-cp "$B/macos/Skypaw.app.tar.gz.sig" "$LAB_BUILD/new/Skypaw-Mac.app.tar.gz.sig"
-shasum -a 256 "$B/macos/Skypaw.app/Contents/MacOS/atmos" | awk '{print $1}' >"$LAB_BUILD/new/atmos.sha256"
+if [ -f scripts/mac_updater_archives.sh ]; then
+  echo "== per-arch updater archives (scripts/mac_updater_archives.sh)"
+  bash scripts/mac_updater_archives.sh "$B/macos/Skypaw.app" "$LAB_BUILD/new" "$NEW_VERSION" src-tauri/Entitlements.plist
+  ARCHIVES=per-arch
+else
+  cp "$B/macos/Skypaw.app.tar.gz" "$LAB_BUILD/new/Skypaw-Mac.app.tar.gz"
+  cp "$B/macos/Skypaw.app.tar.gz.sig" "$LAB_BUILD/new/Skypaw-Mac.app.tar.gz.sig"
+  ARCHIVES=universal
+fi
+# What each archive installs: executable hash and architectures, and does it verify on its own?
+: >"$LAB_BUILD/new/archives.txt"
+for a in "$LAB_BUILD"/new/*.app.tar.gz; do
+  w=$(mktemp -d); tar -xzf "$a" -C "$w"
+  exe="$w/Skypaw.app/Contents/MacOS/atmos"
+  codesign --verify --deep --strict "$w/Skypaw.app" 2>/dev/null && v=ok || v=FAIL
+  echo "$(basename "$a") size=$(stat -f %z "$a") archs=$(lipo -archs "$exe") sha256=$(shasum -a 256 "$exe" | awk '{print $1}') codesign_verify=$v appledouble=$(tar -tzf "$a" | grep -c '/\._' || true)" | tee -a "$LAB_BUILD/new/archives.txt"
+  rm -rf "$w"
+done
+cp "$LAB_BUILD/new/archives.txt" lab-out/archives.txt
 
 cat >"$LAB_BUILD/versions.env" <<EOF
 OLD_VERSION=$OLD_VERSION
 NEW_VERSION=$NEW_VERSION
 PORT=$PORT
+ARCHIVES=$ARCHIVES
 EOF
 ls -la "$LAB_BUILD"/old "$LAB_BUILD"/new

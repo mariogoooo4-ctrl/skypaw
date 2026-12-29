@@ -1,0 +1,49 @@
+/**
+ * The update state outside the main window (src/data/updateUi.ts): what the tray menu and Quick
+ * Controls get from the main window's update store, and the line Quick Controls shows.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { UPDATE_UI_NONE, parseUpdateUi, quickUpdateLine, sameUpdateUi, updateUiOf } from './updateUi.ts';
+
+const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+
+test('update ui: ready, installing and a failed install are shared; everything else is none', () => {
+  assert.deepEqual(updateUiOf({ kind: 'ready', version: '1.4.0' }, true), { kind: 'ready', version: '1.4.0' });
+  assert.deepEqual(updateUiOf({ kind: 'installing', version: '1.4.0' }, true), { kind: 'installing', version: '1.4.0' });
+  assert.deepEqual(updateUiOf({ kind: 'error', version: '1.4.0' }, true), { kind: 'failed', version: '1.4.0' });
+  assert.deepEqual(updateUiOf({ kind: 'error', version: '1.4.0' }, false), UPDATE_UI_NONE, 'nothing left to install');
+  assert.deepEqual(updateUiOf({ kind: 'error' }, true), UPDATE_UI_NONE, 'a check error stays in Settings');
+  for (const kind of ['idle', 'checking', 'upToDate', 'downloading', 'needsMove']) assert.deepEqual(updateUiOf({ kind, version: '1.4.0' }, false), UPDATE_UI_NONE, kind);
+  assert.ok(sameUpdateUi({ kind: 'ready', version: '1' }, { kind: 'ready', version: '1' }));
+  assert.ok(!sameUpdateUi({ kind: 'ready', version: '1' }, { kind: 'failed', version: '1' }));
+});
+
+test('update ui: tolerant parse and the Quick Controls line', () => {
+  assert.deepEqual(parseUpdateUi({ kind: 'ready', version: '1.4.0' }), { kind: 'ready', version: '1.4.0' });
+  assert.deepEqual(parseUpdateUi({ kind: 'ready', version: null }), UPDATE_UI_NONE);
+  assert.deepEqual(parseUpdateUi({ kind: 'nope', version: '1' }), UPDATE_UI_NONE);
+  assert.deepEqual(parseUpdateUi(null), UPDATE_UI_NONE);
+  assert.deepEqual(parseUpdateUi('x'), UPDATE_UI_NONE);
+  assert.deepEqual(quickUpdateLine({ kind: 'ready', version: '1.4.0' }), { text: 'Skypaw 1.4.0 is ready', button: 'Restart' });
+  assert.equal(quickUpdateLine({ kind: 'failed', version: '1.4.0' })?.button, 'Try again');
+  assert.equal(quickUpdateLine({ kind: 'installing', version: '1.4.0' })?.button, null);
+  assert.equal(quickUpdateLine(UPDATE_UI_NONE), null);
+});
+
+test('update ui: wired through Rust to the tray menu and Quick Controls, actions back to the main window', () => {
+  const store = src('components/updateStore.ts'), qc = src('pages/QuickControlsView.tsx');
+  const rs = readFileSync(new URL('../../src-tauri/src/update_support.rs', import.meta.url), 'utf8');
+  const lib = readFileSync(new URL('../../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  assert.match(store, /invoke\('set_update_state'/);
+  assert.match(store, /listen\(UPDATE_ACTION_EVENT/);
+  assert.match(qc, /invoke\('get_update_state'\)/);
+  assert.match(qc, /emitTo\('main', UPDATE_ACTION_EVENT/);
+  assert.match(rs, /"atmos:\/\/update-state"/);
+  assert.match(rs, /"atmos:\/\/update-action"/);
+  assert.match(lib, /update_support::set_update_state/);
+  assert.match(lib, /update_support::TRAY_ITEM_ID => \{/);
+  // Closing the main window hides it (its page, and so the updater, keeps running).
+  assert.match(lib, /CloseRequested \{ api, \.\. \} = event \{\s*api\.prevent_close\(\);\s*let _ = window\.hide\(\);/);
+});

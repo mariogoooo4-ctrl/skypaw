@@ -12,6 +12,8 @@
  *   offered   — the calm first-time offer was answered (it is not shown again);
  *   locatedAt — when the position was last asked for (again at start-up and every few hours, also after a failure);
  *   lastError — the reason the last automatic refresh failed (shown in Settings), or null.
+ *               'ask' (macOS): macOS has no answer for Skypaw (again, e.g. after an update, which
+ *               it treats as a new app); the refresh never shows the prompt, the last place stays.
  */
 import type { WeatherConfig, WeatherPlace } from './weather.ts';
 
@@ -24,8 +26,8 @@ export const YOUR_LOCATION = 'Your location';
 /** The privacy line shown wherever the location is offered (the website's privacy page says the same). */
 export const LOCATION_PRIVACY = 'Your location stays on this computer. Only a rounded position (about 1 km) is sent: to MET Norway for the forecast and to OpenStreetMap to name the place.';
 
-export type LocationErrorCode = 'denied' | 'off' | 'timeout' | 'unavailable' | 'unsupported';
-const CODES: readonly LocationErrorCode[] = ['denied', 'off', 'timeout', 'unavailable', 'unsupported'];
+export type LocationErrorCode = 'denied' | 'off' | 'timeout' | 'unavailable' | 'unsupported' | 'ask';
+const CODES: readonly LocationErrorCode[] = ['denied', 'off', 'timeout', 'unavailable', 'unsupported', 'ask'];
 
 export interface LocationPrefs {
   v: 1;
@@ -97,6 +99,7 @@ export function locationErrorText(code: LocationErrorCode, mac: boolean): string
         : 'Location is off for desktop apps in Windows Settings (Privacy & security › Location). You can search for your town instead.';
     case 'timeout': return 'Your location didn’t come in time. Try again, or search for your town.';
     case 'unsupported': return 'This computer can’t tell its location. Search for your town instead.';
+    case 'ask': return 'macOS asks again for your location after an update. To allow it, choose Weather › Change › Use my location. Until then the last place is used.';
     default: return 'Your location isn’t available right now. Try again, or search for your town.';
   }
 }

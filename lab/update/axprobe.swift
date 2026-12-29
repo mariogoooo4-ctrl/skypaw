@@ -9,7 +9,8 @@
 //   axprobe activate PID                    bring the app to the front
 //   axprobe ax-texts PID [MAXNODES]         every text the app shows (static texts, buttons, values), one per line
 //   axprobe ax-dump PID [MAXNODES]          the AX tree (role, subrole, title, description, value, frame)
-//   axprobe ax-find PID TEXT [ROLE]         elements whose title/description/value contains TEXT (JSON lines with frames)
+//   axprobe ax-find PID TEXT [ROLE]         elements whose title/description/value contains TEXT (JSON lines with frames;
+//                                           "=TEXT" matches exactly)
 //   axprobe ax-press PID TEXT ROLE PICK     AXPress the match PICK = first|last|bottomright
 //   axprobe ax-click PID TEXT ROLE PICK     click the centre of that match with a synthetic mouse click
 //   axprobe ax-window PID TITLE X Y W H     move/resize the window with that exact title and raise it
@@ -101,6 +102,10 @@ func walk(_ app: AXUIElement, maxNodes: Int) -> [Node] {
 }
 func matches(_ n: Node, _ text: String, _ role: String?) -> Bool {
     if let r = role, !r.isEmpty, r != "*", n.role != r { return false }
+    if text.hasPrefix("=") {   // exact: "=Allow" does not match "Don't Allow"
+        let t = String(text.dropFirst())
+        return n.title == t || n.desc == t || n.value == t
+    }
     let t = text.lowercased()
     return n.title.lowercased().contains(t) || n.desc.lowercased().contains(t) || n.value.lowercased().contains(t)
 }
