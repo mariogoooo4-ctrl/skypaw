@@ -67,9 +67,17 @@ npx tauri build --target universal-apple-darwin --bundles app --config "$RUNNER_
 echo "new build: $(( $(date +%s) - t )) s"
 if [ -f scripts/mac_updater_archives.sh ]; then
   echo "== per-arch updater archives (scripts/mac_updater_archives.sh)"
-  bash -x scripts/mac_updater_archives.sh "$B/macos/Skypaw.app" "$LAB_BUILD/new" "$NEW_VERSION" src-tauri/Entitlements.plist 2>&1 \
-    | grep -v -E 'TAURI_SIGNING|PRIVATE' | tee lab-out/mac-updater-archives.log
-  ARCHIVES=per-arch
+  if bash scripts/mac_updater_archives.sh "$B/macos/Skypaw.app" "$LAB_BUILD/new" "$NEW_VERSION" src-tauri/Entitlements.plist 2>&1 | tee lab-out/mac-updater-archives.log; then
+    ARCHIVES=per-arch
+  else
+    # e2e run 4: the release script's case pattern never matched "x86_64 arm64" (no universal
+    # binary found). Go on with a copy whose pattern is fixed, and say so in the summary.
+    echo "== mac_updater_archives.sh FAILED; retrying with a lab copy whose arch pattern is fixed"
+    sed -E 's/^( *)\*" arm64 "\*" x86_64 "\*\|\*" x86_64 "\*" arm64 "\*\)/\1*arm64*x86_64*|*x86_64*arm64*)/' scripts/mac_updater_archives.sh >"$RUNNER_TEMP/mac_updater_archives.lab.sh"
+    diff scripts/mac_updater_archives.sh "$RUNNER_TEMP/mac_updater_archives.lab.sh" | tee -a lab-out/mac-updater-archives.log || true
+    bash "$RUNNER_TEMP/mac_updater_archives.lab.sh" "$B/macos/Skypaw.app" "$LAB_BUILD/new" "$NEW_VERSION" src-tauri/Entitlements.plist 2>&1 | tee -a lab-out/mac-updater-archives.log
+    ARCHIVES="per-arch (release script failed; lab copy with the arch pattern fixed)"
+  fi
 else
   cp "$B/macos/Skypaw.app.tar.gz" "$LAB_BUILD/new/Skypaw-Mac.app.tar.gz"
   cp "$B/macos/Skypaw.app.tar.gz.sig" "$LAB_BUILD/new/Skypaw-Mac.app.tar.gz.sig"
@@ -90,6 +98,6 @@ cat >"$LAB_BUILD/versions.env" <<EOF
 OLD_VERSION=$OLD_VERSION
 NEW_VERSION=$NEW_VERSION
 PORT=$PORT
-ARCHIVES=$ARCHIVES
+ARCHIVES="$ARCHIVES"
 EOF
 ls -la "$LAB_BUILD"/old "$LAB_BUILD"/new
