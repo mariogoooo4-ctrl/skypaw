@@ -75,5 +75,5 @@ test('mac signing: one certificate for the app and both updater halves, ad-hoc o
   assert.doesNotMatch(setup, /echo [^\n]*\$\{?APPLE_CERTIFICATE(_PASSWORD)?\b|set -x/, 'never prints the password');
   assert.match(sh, /identity="\$\{APPLE_SIGNING_IDENTITY:--\}"/);
   assert.match(sh, /codesign --force --sign "\$identity"/, 'halves re-signed with the same certificate');
-  assert.match(sh, /-R="=\$app_dr"/, 'each half satisfies the installed app\'s requirement');
+  assert.match(sh, /--test-requirement="=\$app_dr"/, 'each half satisfies the installed app\'s requirement');
 });

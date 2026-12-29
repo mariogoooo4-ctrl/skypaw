@@ -79,7 +79,7 @@ for arch in arm64 x86_64; do
   codesign --verify --deep --strict --verbose=2 "$work/$name"
   if [ "$identity" != "-" ]; then
     # What macOS checks when it keeps a permission: the new app must satisfy the old one's requirement.
-    codesign --verify --deep --strict -R="=$app_dr" "$work/$name" \
+    codesign --verify --deep --strict --test-requirement="=$app_dr" "$work/$name" \
       || { echo "::error::the $arch half does not satisfy the app's designated requirement"; exit 1; }
     [ "$(dr_of "$work/$name")" = "$app_dr" ] || { echo "::error::the $arch half has another designated requirement: $(dr_of "$work/$name")"; exit 1; }
   fi
