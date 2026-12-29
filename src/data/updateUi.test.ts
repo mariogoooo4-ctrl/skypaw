@@ -77,3 +77,12 @@ test('mac signing: one certificate for the app and both updater halves, ad-hoc o
   assert.match(sh, /codesign --force --sign "\$identity"/, 'halves re-signed with the same certificate');
   assert.match(sh, /--test-requirement="=\$app_dr"/, 'each half satisfies the installed app\'s requirement');
 });
+
+test('mac release: the disk image ships unsigned, only the app inside is signed', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const collect = yml.slice(yml.indexOf('- name: Collect Skypaw-Mac.dmg'), yml.indexOf('cp "$dmg" out/Skypaw-Mac.dmg'));
+  assert.match(collect, /hdiutil convert "\$dmg" -format UDZO -ov -o "\$dmg\.unsigned\.dmg"/);
+  assert.doesNotMatch(collect, /^\s*codesign --remove-signature/m, 'does not work on disk images');
+  assert.match(collect, /::error::the disk image is still signed/);
+  assert.ok(collect.indexOf('hdiutil convert') < collect.indexOf('hdiutil verify'), 'verify the new image');
+});

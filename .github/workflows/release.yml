@@ -187,6 +187,18 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$bundle/macos/Skypaw.app"
           codesign -d -r- "$bundle/macos/Skypaw.app" 2>&1 | grep designated
           dmg=$(ls "$bundle"/dmg/*.dmg | head -n1)
+          # The app inside is signed with the Skypaw certificate (permissions survive updates), but
+          # the disk image itself must stay unsigned: macOS refuses to open a disk image signed by
+          # an unknown developer ("cannot be opened because it is from an unidentified developer"),
+          # while an unsigned one opens and only the app inside is checked (as in 1.3.0).
+          # (codesign --remove-signature does not work on disk images: convert makes an unsigned
+          # copy with the same contents, window layout and background.)
+          if codesign -d "$dmg" 2>/dev/null; then
+            hdiutil convert "$dmg" -format UDZO -ov -o "$dmg.unsigned.dmg" > /dev/null
+            mv -f "$dmg.unsigned.dmg" "$dmg"
+            echo "disk image: made again without a signature (the app inside stays signed)"
+          fi
+          if codesign -d "$dmg" 2>/dev/null; then echo "::error::the disk image is still signed"; exit 1; fi
           hdiutil verify "$dmg"
           mkdir -p out
           cp "$dmg" out/Skypaw-Mac.dmg
